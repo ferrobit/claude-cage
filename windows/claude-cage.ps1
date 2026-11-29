@@ -12,6 +12,9 @@
     install   (default) Enable WSL 2, reboot if needed, create the WSL
               distribution with Docker, build the image, start the container
               and add Start menu shortcuts.  Run it again to update.
+              Before each download all sources are probed for availability
+              and speed, and the fastest one is used (see mirrors.ps1).
+    mirrors   Only probe the download sources and print the results.
     start     Start the container.
     stop      Stop and remove the container.
     shell     Open a bash shell in the container.
@@ -35,7 +38,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('install', 'start', 'stop', 'shell', 'launch', 'cage', 'uninstall', 'elevated')]
+    [ValidateSet('install', 'mirrors', 'start', 'stop', 'shell', 'launch', 'cage', 'uninstall',
+        'elevated')]
     [string]$Command = 'install',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
     [string[]]$Arguments = @(),
@@ -56,9 +60,6 @@ $ProgressPreference = 'SilentlyContinue'
 $MinimumBuild = 18362           # Windows 10 1903: first build with WSL 2
 $MinimumRevision1903 = 1049     # WSL 2 was backported to 18362/18363.1049
 $StoreWslBuild = 19044          # Windows 10 21H2: Store WSL and WSLg work
-$RootfsBase = 'https://cloud-images.ubuntu.com/wsl/releases/24.04/current'
-$RootfsName = 'ubuntu-noble-wsl-amd64-24.04lts.rootfs.tar.gz'
-$KernelMsiUrl = 'https://wslstorestorage.blob.core.windows.net/wslblob/wsl_update_x64.msi'
 $VcXsrvWingetId = 'marha.VcXsrv'
 $VcXsrvDownloadPage = 'https://github.com/marchaesen/vcxsrv/releases'
 $FirewallRuleName = 'claude-cage (WSL to Windows)'
@@ -77,6 +78,10 @@ $LauncherFile = Join-Path $DataDir 'launch.vbs'
 $MenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'claude-cage'
 $CodespaceDir = Join-Path $env:USERPROFILE 'Codespace'
 $WslCageScript = '/opt/claude-cage/windows/claude-cage-wsl.sh'
+$MirrorFile = Join-Path $CacheDir 'mirrors.env'
+$UbuntuImageFile = 'ubuntu-wsl-rootfs.tar.gz'
+
+. (Join-Path $PSScriptRoot 'mirrors.ps1')
 
 # command | shortcut name | description | console window
 $MenuEntries = @(
@@ -151,10 +156,15 @@ function Get-WindowsBuild {
     if ($info.PSObject.Properties.Name -contains 'UBR') {
         $revision = [int]$info.UBR
     }
+    $name = [string]$info.ProductName
+    # Windows 11 still reports "Windows 10" in ProductName.
+    if ([int]$info.CurrentBuildNumber -ge 22000) {
+        $name = $name -replace 'Windows 10', 'Windows 11'
+    }
     return [pscustomobject]@{
         Build    = [int]$info.CurrentBuildNumber
         Revision = $revision
-        Name     = [string]$info.ProductName
+        Name     = $name
     }
 }
 
@@ -207,23 +217,6 @@ function Invoke-Elevated([string]$Step, [string]$Argument = '') {
         Stop-WithError "administrator rights were not granted (User Account Control)"
     }
     return $process.ExitCode
-}
-
-function Invoke-Download([string]$Url, [string]$Target) {
-    Write-Step "downloading $Url"
-    $partial = "$Target.partial"
-    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
-    if (Test-Path $curl) {
-        $code = Invoke-Native -FilePath $curl -ArgumentList @('-fL', '--retry', '5',
-            '--retry-delay', '3', '-o', $partial, $Url)
-        if ($code -ne 0) {
-            Stop-WithError "download failed: $Url"
-        }
-    } else {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $partial
-    }
-    Move-Item -Force -Path $partial -Destination $Target
 }
 
 function ConvertTo-WslPath([string]$Path) {
@@ -395,7 +388,11 @@ function Invoke-ElevatedWslUpdate {
     }
     $msi = Join-Path $CacheDir 'wsl_update_x64.msi'
     New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
-    Invoke-Download -Url $KernelMsiUrl -Target $msi
+    $sources = @(Select-Sources -Title 'WSL 2 kernel package' -Urls $KernelMsiSources)
+    if ($sources.Count -eq 0 -or -not (Invoke-DownloadAny -Urls $sources -Target $msi)) {
+        Write-Host 'error: the WSL 2 kernel package could not be downloaded' -ForegroundColor Red
+        return 1
+    }
     Write-Step 'installing the WSL 2 kernel'
     $process = Start-Process -FilePath 'msiexec.exe' -Wait -PassThru `
         -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart')
@@ -502,13 +499,15 @@ function Install-WslKernel([object]$Windows) {
     }
 }
 
-function Get-ExpectedHash([string]$SumsFile, [string]$Name) {
-    foreach ($line in Get-Content $SumsFile) {
-        if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$' -and $Matches[2].Trim() -eq $Name) {
-            return $Matches[1].ToLowerInvariant()
-        }
+function Test-FileHash([string]$Path, [string]$Hash) {
+    if (-not (Test-Path $Path)) {
+        return $false
     }
-    return $null
+    if ($Hash -eq '') {
+        Write-Warn "no checksum is known for $Path; it is used unchecked"
+        return $true
+    }
+    return ((Get-FileHash -Algorithm SHA256 -Path $Path).Hash.ToLowerInvariant() -eq $Hash)
 }
 
 function Install-Distro {
@@ -517,24 +516,35 @@ function Install-Distro {
         return
     }
     New-Item -ItemType Directory -Force -Path $CacheDir, $DistroDir | Out-Null
-    $rootfs = Join-Path $CacheDir $RootfsName
-    $sums = Join-Path $CacheDir 'SHA256SUMS'
-    Invoke-Download -Url "$RootfsBase/SHA256SUMS" -Target $sums
-    $expected = Get-ExpectedHash -SumsFile $sums -Name $RootfsName
-    if (-not $expected) {
-        Stop-WithError "$RootfsName is not listed in $RootfsBase/SHA256SUMS"
-    }
+    $rootfs = Join-Path $CacheDir $UbuntuImageFile
+    $sources = @(Resolve-UbuntuImage)
     $valid = $false
-    if (Test-Path $rootfs) {
-        $valid = ((Get-FileHash -Algorithm SHA256 -Path $rootfs).Hash.ToLowerInvariant() -eq $expected)
+    foreach ($source in $sources) {
+        if (Test-FileHash -Path $rootfs -Hash $source.Hash) {
+            Write-Step "using the cached Ubuntu image $rootfs"
+            $valid = $true
+            break
+        }
+    }
+    # A cached file that matches no checksum is stale: start from scratch.
+    if (-not $valid -and (Test-Path $rootfs)) {
+        Remove-Item -Force $rootfs
+    }
+    for ($index = 0; -not $valid -and $index -lt $sources.Count; $index++) {
+        $rest = @($sources[$index..($sources.Count - 1)] | ForEach-Object { $_.Url })
+        if (-not (Invoke-DownloadAny -Urls $rest -Target $rootfs)) {
+            break
+        }
+        $match = @($sources | Where-Object { Test-FileHash -Path $rootfs -Hash $_.Hash })
+        if ($match.Count -gt 0) {
+            $valid = $true
+        } else {
+            Write-Warn 'checksum mismatch; the file is downloaded again from the next source'
+            Remove-Item -Force $rootfs
+        }
     }
     if (-not $valid) {
-        Invoke-Download -Url "$RootfsBase/$RootfsName" -Target $rootfs
-        $actual = (Get-FileHash -Algorithm SHA256 -Path $rootfs).Hash.ToLowerInvariant()
-        if ($actual -ne $expected) {
-            Remove-Item -Force $rootfs
-            Stop-WithError "checksum mismatch for $RootfsName"
-        }
+        Stop-WithError 'the Ubuntu WSL image could not be downloaded from any source'
     }
     Write-Step "importing WSL distribution '$Distro' into $DistroDir"
     $code = Invoke-Native -FilePath (Get-WslExe) -ArgumentList @('--import', $Distro, $DistroDir,
@@ -553,8 +563,10 @@ function Initialize-Distro([string]$UserName) {
     [IO.File]::WriteAllText($copy, $text, (New-Object Text.UTF8Encoding($false)))
     New-Item -ItemType Directory -Force -Path $CodespaceDir | Out-Null
     Write-Step "provisioning '$Distro' (packages, Docker Engine, project files)"
+    Write-MirrorChoice -Target $MirrorFile
     $code = Invoke-Wsl -User 'root' -WslArguments @('/bin/bash', (ConvertTo-WslPath $copy),
-        $UserName, (ConvertTo-WslPath $SourceDir), (ConvertTo-WslPath $CodespaceDir))
+        $UserName, (ConvertTo-WslPath $SourceDir), (ConvertTo-WslPath $CodespaceDir),
+        (ConvertTo-WslPath $MirrorFile))
     if ($code -ne 0) {
         Stop-WithError "provisioning the WSL distribution failed (exit code $code)"
     }
@@ -740,6 +752,7 @@ function Invoke-Install {
         Write-Warn "firewall rule for TCP $ports was not added; the proxy may be unreachable"
     }
     Write-Launcher -DisplayMode $mode -XServer $xserver
+    Test-BuildSources -Dockerfile (Join-Path $SourceDir 'compose.dockerfile')
     Write-Step 'building the claude-cage image (the first build takes a long time)'
     if ((Invoke-Cage -CageArguments @('build')) -ne 0) {
         Stop-WithError 'the image build failed; see the output above'
@@ -817,6 +830,15 @@ switch ($Command) {
         } finally {
             Stop-Transcript | Out-Null
         }
+    }
+    'mirrors' {
+        New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
+        Resolve-UbuntuImage | Out-Null
+        Select-Sources -Title 'WSL 2 kernel package' -Urls $KernelMsiSources | Out-Null
+        Write-MirrorChoice -Target $MirrorFile
+        Test-BuildSources -Dockerfile (Join-Path $SourceDir 'compose.dockerfile')
+        Write-Step "selected mirrors: $MirrorFile"
+        Get-Content $MirrorFile | Write-Host
     }
     'start' {
         Assert-Installed

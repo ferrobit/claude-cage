@@ -94,8 +94,10 @@ Double-click `windows\install.cmd` (or run
 enables WSL 2, restarts Windows when needed and continues after sign-in,
 creates a dedicated `claude-cage` WSL distribution with Docker Engine, builds
 the image, starts the container and adds a **claude-cage** folder to the
-Start menu. Administrator rights are requested through User Account Control
-only for the steps that need them. Details, the proxy setup and limitations:
+Start menu. Every download is preceded by an availability and speed check of
+all its mirrors, and the fastest one is used. Administrator rights are
+requested through User Account Control only for the steps that need them.
+Details, the proxy setup and limitations:
 [docs/windows.md](docs/windows.md).
 
 ## Usage
@@ -736,6 +738,7 @@ claude-cage/
 ├── windows/
 │   ├── install.cmd          # double-click wrapper for claude-cage.ps1
 │   ├── claude-cage.ps1      # Windows installer and launcher (WSL 2, UAC, Start menu)
+│   ├── mirrors.ps1          # download sources, speed probe, mirror selection
 │   ├── wsl-setup.sh         # provisions the claude-cage WSL distribution
 │   ├── claude-cage-wsl.sh   # WSL-side wrapper around claude-cage.sh
 │   └── compose.wsl.yml      # Compose override: WSLg sockets, Windows proxy host

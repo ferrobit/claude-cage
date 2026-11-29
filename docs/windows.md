@@ -43,6 +43,46 @@ dedicated WSL distribution, so it works on every supported Windows 10 build,
 does not need a Docker Desktop licence and does not interfere with an
 existing Docker Desktop installation.
 
+## Mirrors and the speed check
+
+Before anything is downloaded, the installer probes every source of every
+download: each one fetches up to 1 MB of a real file within 6 seconds. The
+sources that answer are ranked by measured speed and tried fastest first;
+an interrupted download resumes from where it stopped, also from another
+mirror of the same file and in a later run.
+
+| Download | Sources (first = official) | Integrity |
+|---|---|---|
+| Ubuntu 24.04 WSL image | cloud-images.ubuntu.com and 4 mirrors; releases.ubuntu.com (`ubuntu-24.04.x-wsl-amd64.wsl`) and 6 mirrors | `SHA256SUMS`, taken from the official site first |
+| WSL 2 kernel (Windows 10 before 21H2) | Microsoft's blob storage, `aka.ms` short link | no checksum is published; the package is signed by Microsoft, the installer does not check it |
+| Ubuntu packages (apt, inside WSL) | archive.ubuntu.com and 7 mirrors | apt signatures |
+| Docker Engine (apt, inside WSL) | download.docker.com and 4 mirrors; Ubuntu's `docker.io` as the last resort | key accepted only with Docker's fingerprint `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88` |
+| Docker Hub (image build) | `mirror.gcr.io` and 2 more pull-through mirrors, ranked by response time; Docker Hub itself as fallback | image digests |
+| Image build (`compose.dockerfile`) | Manjaro mirrors, AUR, GitHub (Brave), Docker Hub | only checked and reported: they are fixed in the Dockerfile |
+
+The full lists are in `windows/mirrors.ps1`. Check the sources without
+installing anything:
+
+```powershell
+.\windows\claude-cage.ps1 mirrors
+```
+
+Use your own source instead of the probe (one URL or a space-separated
+list, in PowerShell before the installer):
+
+```powershell
+$env:CLAUDE_CAGE_UBUNTU_URL = 'https://mirror.example/ubuntu-24.04.5-wsl-amd64.wsl'
+$env:CLAUDE_CAGE_APT_MIRROR = 'http://mirror.example/ubuntu'
+$env:CLAUDE_CAGE_DOCKER_REPO = 'https://mirror.example/docker-ce/linux/ubuntu'
+$env:CLAUDE_CAGE_REGISTRY_MIRRORS = 'https://mirror.gcr.io'
+```
+
+The Ubuntu WSL image is not distributed through BitTorrent: Canonical
+publishes torrents only for the desktop and server ISO images. A file
+downloaded by any other means can be put into
+`%LOCALAPPDATA%\claude-cage\cache\ubuntu-wsl-rootfs.tar.gz`; it is used when
+its SHA-256 matches one of the official checksums.
+
 ## The proxy
 
 The container still has exactly one way out: the SOCKS5 proxy on
@@ -72,6 +112,7 @@ CLAUDE_CAGE_PROXY_HOST=192.168.1.10
 
 ```powershell
 .\windows\claude-cage.ps1 install           # install or update (default)
+.\windows\claude-cage.ps1 mirrors           # probe all download sources, install nothing
 .\windows\claude-cage.ps1 start             # start the container
 .\windows\claude-cage.ps1 stop              # stop and remove the container
 .\windows\claude-cage.ps1 shell             # bash inside the container
@@ -119,4 +160,5 @@ distribution, see [container-home.md](container-home.md).
 | `Please enable the Virtual Machine Platform` / error `0x80370102` | enable Intel VT-x / AMD-V in the UEFI/BIOS settings |
 | No window appears | `.\windows\claude-cage.ps1 cage logs`; without WSLg check that VcXsrv is running |
 | No internet inside the container | check that the proxy listens on the WSL adapter: `.\windows\claude-cage.ps1 cage run curl -sS https://ifconfig.me` |
+| A download is very slow | `.\windows\claude-cage.ps1 mirrors` shows the speed of every source; set one of the `CLAUDE_CAGE_*` variables above to a faster mirror |
 | Docker does not start | `wsl -d claude-cage -u root -- cat /var/log/dockerd.log` (WSL without systemd) or `journalctl -u docker` |
