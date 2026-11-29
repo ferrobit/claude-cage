@@ -53,6 +53,17 @@ fi
 
 COMPOSE=(docker compose --project-name "$PROJECT_NAME" -f "$COMPOSE_FILE")
 
+# Additional Compose files, separated by colons, are applied on top of
+# compose.yml.  The Windows (WSL) launcher uses this for its override file.
+if [ -n "${CLAUDE_CAGE_EXTRA_COMPOSE:-}" ]; then
+    IFS=: read -r -a extra_compose_files <<<"$CLAUDE_CAGE_EXTRA_COMPOSE"
+    for extra_compose_file in "${extra_compose_files[@]}"; do
+        if [ -n "$extra_compose_file" ]; then
+            COMPOSE+=(-f "$extra_compose_file")
+        fi
+    done
+fi
+
 # A process with our UID must be allowed to talk to the host X server.  This
 # is sufficient for both Xorg and XWayland; it does not grant access to other
 # local users.

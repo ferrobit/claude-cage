@@ -69,6 +69,8 @@ websites cannot recover the host's real position.
 - Several gigabytes of free disk space and direct internet access during
   `docker build`.
 - Optional: `/dev/dri` for GPU acceleration.
+- Windows 10 version 1903 or newer, or Windows 11: see
+  [Windows](#windows); the installer sets up WSL 2 and Docker itself.
 
 ## Quick start
 
@@ -84,6 +86,17 @@ cd claude-cage
 > [!IMPORTANT]
 > Always run Compose through `claude-cage.sh`. The wrapper supplies the build
 > arguments, runtime groups and container user that `compose.yml` expects.
+
+### Windows
+
+Double-click `windows\install.cmd` (or run
+`powershell -ExecutionPolicy Bypass -File windows\claude-cage.ps1`). It
+enables WSL 2, restarts Windows when needed and continues after sign-in,
+creates a dedicated `claude-cage` WSL distribution with Docker Engine, builds
+the image, starts the container and adds a **claude-cage** folder to the
+Start menu. Administrator rights are requested through User Account Control
+only for the steps that need them. Details, the proxy setup and limitations:
+[docs/windows.md](docs/windows.md).
 
 ## Usage
 
@@ -715,10 +728,17 @@ claude-cage/
 ├── .dockerignore            # build context: Dockerfile + container/mihomo/ only
 ├── docs/
 │   ├── container-home.md    # contents of the container home, how to reset it
+│   ├── windows.md           # Windows installer: steps, proxy, troubleshooting
 │   ├── logo.svg             # project logo (vector)
 │   ├── logo.png             # project logo, 512 px raster
 │   ├── social-preview.svg   # GitHub social preview source (needs the Inter font)
 │   └── social-preview.png   # 1280 × 640 image for Settings → Social preview
+├── windows/
+│   ├── install.cmd          # double-click wrapper for claude-cage.ps1
+│   ├── claude-cage.ps1      # Windows installer and launcher (WSL 2, UAC, Start menu)
+│   ├── wsl-setup.sh         # provisions the claude-cage WSL distribution
+│   ├── claude-cage-wsl.sh   # WSL-side wrapper around claude-cage.sh
+│   └── compose.wsl.yml      # Compose override: WSLg sockets, Windows proxy host
 └── container/
     ├── mihomo/
     │   ├── config.yaml      # embedded mihomo configuration template
