@@ -157,7 +157,7 @@ distribution, see [container-home.md](container-home.md).
 | Symptom | What to do |
 |---|---|
 | `WSL 2 requires an update to its kernel component` | run the installer again; on Windows 10 before 21H2 it installs the kernel package |
-| `Please enable the Virtual Machine Platform` / error `0x80370102` | enable Intel VT-x / AMD-V in the UEFI/BIOS settings |
+| `Please enable the Virtual Machine Platform` / error `0x80370102` / `HCS_E_HYPERV_NOT_INSTALLED` | the Windows hypervisor is not running. The installer checks this before importing the distribution, switches `hypervisorlaunchtype` back to `auto` if it was off, and prints the cause: VT-x / AMD-V off in UEFI/BIOS, or Windows running in a VM without nested virtualization (with the setting to change for KVM/QEMU, VirtualBox, VMware, Hyper-V or Parallels) |
 | No window appears | `.\windows\claude-cage.ps1 cage logs`; without WSLg check that VcXsrv is running |
 | No internet inside the container | check that the proxy listens on the WSL adapter: `.\windows\claude-cage.ps1 cage run curl -sS https://ifconfig.me` |
 | A download is very slow | `.\windows\claude-cage.ps1 mirrors` shows the speed of every source; set one of the `CLAUDE_CAGE_*` variables above to a faster mirror |

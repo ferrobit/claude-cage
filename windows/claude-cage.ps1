@@ -192,6 +192,7 @@ function Invoke-ElevatedStep([string]$Step, [string]$Argument) {
         'wsl-update' { return (Invoke-ElevatedWslUpdate) }
         'firewall' { return (Invoke-ElevatedFirewall -Ports $Argument) }
         'remove-firewall' { return (Invoke-ElevatedRemoveFirewall) }
+        'hypervisor' { return (Invoke-ElevatedHypervisor) }
     }
     Write-Host "error: unknown elevated step '$Step'" -ForegroundColor Red
     return 1
@@ -372,6 +373,32 @@ function Invoke-ElevatedFeatures {
     return 0
 }
 
+# WSL 2 needs the Windows hypervisor to start at boot.  Tools such as
+# VirtualBox installers or tuning guides often switch it off with
+# `bcdedit /set hypervisorlaunchtype off`.  Returns 3010 when it was changed
+# (a restart is needed), 0 when it was already on.
+function Invoke-ElevatedHypervisor {
+    $ErrorActionPreference = 'Continue'
+    $output = & bcdedit.exe /enum '{current}' 2>&1 | Out-String
+    if ($output -match '(?im)^\s*hypervisorlaunchtype\s+(\S+)') {
+        $current = $Matches[1]
+    } else {
+        $current = 'not set'
+    }
+    Write-Step "hypervisorlaunchtype: $current"
+    if ($current -eq 'Auto') {
+        return 0
+    }
+    $code = Invoke-Native -FilePath 'bcdedit.exe' -ArgumentList @('/set', 'hypervisorlaunchtype', 'auto')
+    if ($code -ne 0) {
+        return $code
+    }
+    if ($current -eq 'not set') {
+        return 0
+    }
+    return 3010
+}
+
 function Invoke-ElevatedWslUpdate {
     $windows = Get-WindowsBuild
     $wsl = Get-WslExe
@@ -457,6 +484,89 @@ function Assert-System {
             'in the UEFI/BIOS settings if WSL 2 fails to start')
     }
     return $windows
+}
+
+# Name of the hypervisor when Windows itself runs in a virtual machine.
+function Get-VirtualMachineHost {
+    $computer = Get-CimInstance -ClassName Win32_ComputerSystem
+    $text = "$($computer.Manufacturer) $($computer.Model)"
+    $known = [ordered]@{
+        'VirtualBox' = 'VirtualBox|innotek'
+        'VMware' = 'VMware'
+        'Hyper-V' = 'Microsoft Corporation Virtual Machine'
+        'Parallels' = 'Parallels'
+        'Xen' = 'Xen'
+        'QEMU/KVM' = 'QEMU|KVM|Bochs|Standard PC|RHEV|oVirt|Proxmox'
+    }
+    foreach ($name in $known.Keys) {
+        if ($text -match $known[$name]) {
+            return $name
+        }
+    }
+    return ''
+}
+
+function Get-NestedVirtualizationHint([string]$Hypervisor) {
+    switch ($Hypervisor) {
+        'QEMU/KVM' {
+            return @(
+                'On the Linux host: enable nested virtualization in KVM and give the VM the',
+                'host CPU model, then restart the VM:',
+                '  cat /sys/module/kvm_intel/parameters/nested   (or kvm_amd; must be Y or 1)',
+                '  echo "options kvm_intel nested=1" | sudo tee /etc/modprobe.d/kvm-nested.conf',
+                '  virsh edit <vm>: <cpu mode="host-passthrough"/>   (virt-manager: CPU',
+                '  "Copy host CPU configuration"; QEMU: -cpu host)')
+        }
+        'VirtualBox' {
+            return @('On the host, with the VM powered off:',
+                '  VBoxManage modifyvm "<vm>" --nested-hw-virt on',
+                '  (Settings > System > Processor > Enable Nested VT-x/AMD-V)')
+        }
+        'VMware' {
+            return @('In the VM settings: Processors > "Virtualize Intel VT-x/EPT or AMD-V/RVI".')
+        }
+        'Hyper-V' {
+            return @('On the Hyper-V host, with the VM turned off:',
+                '  Set-VMProcessor -VMName "<vm>" -ExposeVirtualizationExtensions $true')
+        }
+        'Parallels' {
+            return @('In the VM configuration: CPU & Memory > Advanced > "Enable nested virtualization".')
+        }
+    }
+    return @('Enable nested virtualization for this VM in the host hypervisor settings.')
+}
+
+# WSL 2 runs a lightweight VM, so the Windows hypervisor must be running.
+# Explain the exact reason when it is not, instead of letting wsl.exe fail
+# with HCS_E_HYPERV_NOT_INSTALLED.
+function Assert-Hypervisor {
+    $computer = Get-CimInstance -ClassName Win32_ComputerSystem
+    if ($computer.HypervisorPresent) {
+        return
+    }
+    if (Test-RebootPending) {
+        Request-Reboot 'the Windows hypervisor is not running yet; a restart is required'
+    }
+    $code = Invoke-Elevated -Step 'hypervisor'
+    if ($code -eq 3010) {
+        Request-Reboot 'the Windows hypervisor was switched on; a restart is required'
+    }
+    $cpu = @(Get-CimInstance -ClassName Win32_Processor)[0]
+    $vm = Get-VirtualMachineHost
+    Write-Host ''
+    Write-Host 'WSL 2 cannot start: the Windows hypervisor is not running.' -ForegroundColor Red
+    if ($vm -ne '') {
+        Write-Host "This Windows runs inside a virtual machine ($vm) without nested virtualization."
+        Get-NestedVirtualizationHint $vm | ForEach-Object { Write-Host "  $_" }
+    } elseif (-not $cpu.VirtualizationFirmwareEnabled) {
+        Write-Host 'Hardware virtualization is off. Enable Intel VT-x / AMD-V (SVM) in the'
+        Write-Host 'UEFI/BIOS settings, then run the installer again.'
+    } else {
+        Write-Host 'Restart Windows. If the problem stays, check that "Virtual Machine Platform"'
+        Write-Host 'is enabled (optionalfeatures.exe) and that no other software disables Hyper-V.'
+    }
+    Write-Host 'More: https://aka.ms/enablevirtualization'
+    exit 1
 }
 
 function Install-WslFeatures {
@@ -731,6 +841,7 @@ function Invoke-Install {
     $windows = Assert-System
     Install-WslFeatures
     Install-WslKernel -Windows $windows
+    Assert-Hypervisor
     Install-Distro
     $userName = ConvertTo-LinuxUserName $env:USERNAME
     Initialize-Distro -UserName $userName

@@ -11,6 +11,9 @@ services:
   claude-cage:
     image: claude-cage
     container_name: claude-cage
+    # Fixed host name: `hostname` and `hostname -f` inside the container
+    # print workspace.corp.local instead of the random container ID.
+    hostname: workspace.corp.local
     build:
       context: .
       dockerfile: compose.dockerfile

@@ -628,6 +628,7 @@ not exist yet, owned by your host user.
 | Brave release (`BRAVE_VERSION`, `BRAVE_SHA256`) | `compose.dockerfile` |
 | Shared host folder (`~/Codespace`) | `compose.yml` → `volumes:`, `claude-cage.sh` → `ensure_home`, `container/mihomo/entrypoint.sh` (file-dialog bookmark) |
 | GPU device (`/dev/dri`) | `compose.yml` → `devices:` |
+| Container host name (`workspace.corp.local`) | `compose.yml` → `hostname:` |
 
 If the host's SOCKS5 proxy requires authentication, add the credentials to
 `host-proxy` in `container/mihomo/config.yaml`. `socat` forwards raw TCP, so
