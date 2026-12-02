@@ -430,19 +430,33 @@ RUN set -eux; \
     printf '%s\n' "${TZ}" > /etc/timezone; \
     printf 'LANG=%s\nLC_ALL=%s\n' "${LANG}" "${LC_ALL}" > /etc/locale.conf
 
-# Convenience proxy variables for interactive shells.  Compose sets the same
-# values as container environment variables; these make login shells that
-# reset the environment keep using the embedded mihomo.
-RUN printf '%s\n' \
-    'export ALL_PROXY="socks5h://127.0.0.1:7890"' \
-    'export all_proxy="$ALL_PROXY"' \
-    'export HTTP_PROXY="$ALL_PROXY"' \
-    'export HTTPS_PROXY="$ALL_PROXY"' \
-    'export http_proxy="$ALL_PROXY"' \
-    'export https_proxy="$ALL_PROXY"' \
-    'export NO_PROXY="localhost,127.0.0.1,::1"' \
-    'export no_proxy="$NO_PROXY"' \
-    > /etc/profile.d/99-claude-cage-proxy.sh
+# Proxy variables for every user, root included.  Compose sets them for the
+# container and for each `docker exec`; the files below keep them wherever
+# the environment is reset, all built from the one list in `vars`:
+#   /etc/environment                      pam_env: su, su - and other PAM logins
+#   /etc/profile.d/99-claude-cage-proxy.sh  login shells, including sudo -i
+#   /etc/sudoers.d/10-claude-cage-proxy     env_keep: sudo would drop them
+# HTTP(S)_PROXY is an HTTP proxy URL and ALL_PROXY a SOCKS5 one (remote DNS);
+# both name the same mihomo mixed port.
+RUN set -eux; \
+    http="http://127.0.0.1:7890"; \
+    socks="socks5h://127.0.0.1:7890"; \
+    direct="localhost,127.0.0.1,::1"; \
+    vars="ALL_PROXY=$socks all_proxy=$socks HTTP_PROXY=$http HTTPS_PROXY=$http"; \
+    vars="$vars http_proxy=$http https_proxy=$http NO_PROXY=$direct no_proxy=$direct"; \
+    profile=/etc/profile.d/99-claude-cage-proxy.sh; \
+    sudoers=/etc/sudoers.d/10-claude-cage-proxy; \
+    : > "$profile"; \
+    names=""; \
+    for var in $vars; do \
+        printf '%s\n' "$var" >> /etc/environment; \
+        printf 'export %s="%s"\n' "${var%%=*}" "${var#*=}" >> "$profile"; \
+        names="$names ${var%%=*}"; \
+    done; \
+    chmod 0644 "$profile" /etc/environment; \
+    printf 'Defaults env_keep += "%s"\n' "${names# }" > "$sudoers"; \
+    chmod 0440 "$sudoers"; \
+    visudo -cf "$sudoers"
 
 WORKDIR /home/${USERNAME}
 

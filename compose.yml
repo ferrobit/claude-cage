@@ -91,13 +91,17 @@ services:
       # The entrypoint uses it for socat, the egress firewall and mihomo.
       HOST_PROXY_PORT: ${HOST_PROXY_PORT:-7800}
 
-      # Route proxy-aware tools through the embedded mihomo.
-      ALL_PROXY: &proxy socks5h://127.0.0.1:7890
-      all_proxy: *proxy
-      HTTP_PROXY: *proxy
-      HTTPS_PROXY: *proxy
-      http_proxy: *proxy
-      https_proxy: *proxy
+      # Route proxy-aware tools through the embedded mihomo.  Its port 7890
+      # is a mixed listener that speaks both HTTP and SOCKS5, so each
+      # variable uses the scheme its readers expect: HTTP(S)_PROXY is an
+      # HTTP proxy (Node.js, npm, wget and Python requests do not accept
+      # socks5h:// there), ALL_PROXY is SOCKS5 with remote DNS (socks5h).
+      ALL_PROXY: &socks_proxy socks5h://127.0.0.1:7890
+      all_proxy: *socks_proxy
+      HTTP_PROXY: &http_proxy http://127.0.0.1:7890
+      HTTPS_PROXY: *http_proxy
+      http_proxy: *http_proxy
+      https_proxy: *http_proxy
       NO_PROXY: &no_proxy localhost,127.0.0.1,::1
       no_proxy: *no_proxy
     volumes:

@@ -343,9 +343,18 @@ and no extra Docker networks are used.
 - mihomo listens on the mixed HTTP/SOCKS5 port `127.0.0.1:7890` with
   `bind-address: 127.0.0.1` and `allow-lan: false`, so it is reachable only
   from the container's loopback.
-- `ALL_PROXY`, `HTTP_PROXY` and `HTTPS_PROXY` (upper and lower case) point to
-  `socks5h://127.0.0.1:7890`, so hostnames are resolved by the proxy and
-  mihomo applies its rules.
+- `HTTP_PROXY` and `HTTPS_PROXY` (upper and lower case) point to
+  `http://127.0.0.1:7890`, and `ALL_PROXY` points to
+  `socks5h://127.0.0.1:7890`. Both are the same mihomo listener: the port
+  accepts HTTP and SOCKS5. Many clients (Node.js and npm, so Claude Code too,
+  wget, Python requests without PySocks) accept only `http://` in
+  `HTTP(S)_PROXY`, while curl and Go also read `ALL_PROXY`. Either way the
+  hostname goes to the proxy (HTTP `CONNECT` or `socks5h`), so mihomo
+  resolves it and applies its rules.
+- These variables are global: the same values are in `/etc/environment`
+  (pam_env), `/etc/profile.d/99-claude-cage-proxy.sh` (login shells) and
+  `env_keep` in `/etc/sudoers.d/10-claude-cage-proxy`, so the user and root
+  see them alike, including after `sudo`, `sudo -i`, `su` and `su -`.
 - The entrypoint installs an `OUTPUT` firewall (the container has
   `cap_add: NET_ADMIN`). It accepts loopback traffic, established replies and
   TCP to the host gateway on port `HOST_PROXY_PORT`, and drops everything
