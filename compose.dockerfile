@@ -6,6 +6,9 @@
 #
 # Claude Desktop is installed from the AUR package `claude-desktop`, which
 # repackages Anthropic's official Debian build; no local .deb is needed.
+# Claude Code (the terminal agent) is installed with npm from the npm package
+# `@anthropic-ai/claude-code`; Node.js and npm come from the Manjaro
+# repositories.
 #
 # The image is intentionally a full KDE environment: plasma-meta plus a
 # handful of KDE applications.  It is NOT a Manjaro ISO; manjarolinux/base
@@ -324,6 +327,48 @@ RUN set -eux; \
         > /etc/brave/policies/managed/claude-cage.json; \
     chmod 0755 /etc/brave /etc/brave/policies /etc/brave/policies/managed; \
     chmod 0644 /etc/brave/policies/managed/claude-cage.json
+
+# ---------------------------------------------------------------------------
+# Claude Code
+#
+# Node.js and npm come from the Manjaro repositories.  The package database
+# is refreshed in this layer (-Syu): the layers above may come from the build
+# cache, and their database can name package files that the mirrors no
+# longer have.  The npm package needs Node.js 22 or newer.
+#
+# `@anthropic-ai/claude-code` installs Anthropic's native binary through a
+# per-platform optional dependency, and its postinstall step links it into
+# place.  npm 12 skips postinstall steps by default, so the step is run by
+# hand when `claude` does not start after the install.  The registries in
+# CLAUDE_CAGE_NPM_REGISTRIES are tried in order; the first one that installs
+# the package wins.  Changing CLAUDE_CAGE_CODE_VERSION (a version number,
+# "latest" or "stable") rebuilds this layer with that version.
+#
+# The global npm directory belongs to root, so Claude Code cannot update
+# itself; DISABLE_AUTOUPDATER keeps it from trying.  Update Claude Code by
+# rebuilding the image.
+# ---------------------------------------------------------------------------
+ARG CLAUDE_CAGE_CODE_VERSION=latest
+ARG CLAUDE_CAGE_NPM_REGISTRIES="https://registry.npmjs.org https://registry.npmmirror.com"
+ENV DISABLE_AUTOUPDATER=1
+RUN set -eux; \
+    pacman -Syu --noconfirm --needed nodejs npm; \
+    node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; \
+    ok=0; \
+    for registry in ${CLAUDE_CAGE_NPM_REGISTRIES}; do \
+        if npm install -g --registry="${registry}" \
+            "@anthropic-ai/claude-code@${CLAUDE_CAGE_CODE_VERSION}"; then \
+            ok=1; break; \
+        fi; \
+        echo "npm install from ${registry} failed, trying the next registry"; \
+    done; \
+    [ "$ok" = 1 ]; \
+    if ! claude --version; then \
+        node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"; \
+    fi; \
+    claude --version; \
+    npm cache clean --force; \
+    rm -rf /root/.npm /root/.claude /root/.claude.json
 
 # ---------------------------------------------------------------------------
 # Desktop user matching the host UID/GID

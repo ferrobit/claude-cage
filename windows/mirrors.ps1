@@ -91,6 +91,8 @@ $BuildSources = @(
     @('Manjaro mirror (TUNA)', 'https://mirrors.tuna.tsinghua.edu.cn/manjaro/stable/core/x86_64/core.db'),
     @('AUR (arc-kde-git, claude-desktop)', 'https://aur.archlinux.org/claude-desktop.git/info/refs?service=git-upload-pack'),
     @('GitHub releases (Brave)', 'brave'),
+    @('npm registry (Claude Code)', 'https://registry.npmjs.org/@anthropic-ai%2fclaude-code-linux-x64'),
+    @('npm mirror npmmirror (Claude Code)', 'https://registry.npmmirror.com/@anthropic-ai%2fclaude-code-linux-x64'),
     @('Docker Hub', $DockerHubProbe)
 )
 

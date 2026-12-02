@@ -91,6 +91,9 @@ ensure_home() {
 # Set by the --up option: start the container on demand instead of failing.
 AUTO_UP=0
 
+# Working directory for run_interactive; empty means the image's WORKDIR.
+EXEC_WORKDIR=""
+
 container_running() {
     docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null | grep -q true
 }
@@ -133,13 +136,27 @@ require_container() {
     wait_for_proxy
 }
 
+# Claude Code works on its current directory.  ~/Codespace is mounted at the
+# same place under the container home, so a caller inside it keeps its folder;
+# anywhere else Claude Code starts in the container home.
+container_workdir() {
+    case "$PWD/" in
+        "$HOME/Codespace/"*)
+            printf '/home/%s%s\n' "$HOST_USER" "${PWD#"$HOME"}"
+            ;;
+        *)
+            printf '/home/%s\n' "$HOST_USER"
+            ;;
+    esac
+}
+
 usage() {
     cat <<EOF
 Usage: $(basename "$0") [--up] <command> [arguments...]
 
 Options:
   --up                  Start the container first if it is not running
-                        (GUI commands, shell, run)
+                        (GUI commands, claude-code, shell, run)
 
 Lifecycle:
   build                 Build the claude-cage image
@@ -163,6 +180,8 @@ Host menu:
   uninstall-menu        Remove the Codespace section again
 
 Inside the container:
+  claude-code [args...] Run Claude Code (terminal) in this terminal; inside
+                        ~/Codespace it starts in the same folder
   shell                 Interactive bash shell
   run <command...>      Run a command in the foreground
   exec <command...>     Alias for run
@@ -173,6 +192,7 @@ Examples:
   $(basename "$0") --up claude
   $(basename "$0") firefox
   $(basename "$0") run pacman -Q arc-kde-git
+  cd ~/Codespace/project && $(basename "$0") --up claude-code
 EOF
 }
 
@@ -200,6 +220,7 @@ run_interactive() {
         tty_flags=(-it)
     fi
     docker exec "${tty_flags[@]}" -u "$HOST_UID:$HOST_GID" \
+        ${EXEC_WORKDIR:+-w "$EXEC_WORKDIR"} \
         -e DISPLAY="$DISPLAY" \
         -e XAUTHORITY="$(container_xauthority)" \
         -e WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
@@ -424,8 +445,12 @@ case "$cmd" in
         fi
         run_interactive "$@"
         ;;
-    claude|claude-desktop|claude-code)
+    claude|claude-desktop)
         run_gui claude-desktop "$@"
+        ;;
+    claude-code)
+        EXEC_WORKDIR="$(container_workdir)"
+        run_interactive claude "$@"
         ;;
     firefox)
         run_gui firefox "$@"

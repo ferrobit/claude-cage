@@ -25,6 +25,10 @@ services:
         RENDER_GID: ${RENDER_GID:-989}
         AUDIO_GID: ${AUDIO_GID:-995}
         INPUT_GID: ${INPUT_GID:-993}
+        # Claude Code version and npm registries (tried in order); see
+        # compose.dockerfile.
+        CLAUDE_CAGE_CODE_VERSION: ${CLAUDE_CAGE_CODE_VERSION:-latest}
+        CLAUDE_CAGE_NPM_REGISTRIES: ${CLAUDE_CAGE_NPM_REGISTRIES:-https://registry.npmjs.org https://registry.npmmirror.com}
     restart: unless-stopped
     init: true
     # Needed to install the egress firewall that blocks direct internet access.

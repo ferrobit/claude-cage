@@ -30,7 +30,10 @@
 
 `claude-cage` runs [Claude Desktop](https://claude.ai/download) inside a Docker
 container with a full Manjaro KDE stack. Claude Desktop is installed from the
-AUR package [`claude-desktop`](https://aur.archlinux.org/packages/claude-desktop).
+AUR package [`claude-desktop`](https://aur.archlinux.org/packages/claude-desktop),
+and [Claude Code](https://code.claude.com/docs) (the terminal agent) with npm
+from the npm package
+[`@anthropic-ai/claude-code`](https://www.npmjs.com/package/@anthropic-ai/claude-code).
 All internet traffic leaves the container through
 [mihomo](https://github.com/MetaCubeX/mihomo), which runs inside the same
 container and has exactly one upstream: the host's SOCKS5 proxy on port
@@ -78,9 +81,10 @@ websites cannot recover the host's real position.
 git clone https://github.com/ferrobit/claude-cage.git
 cd claude-cage
 
-./claude-cage.sh build   # Manjaro KDE + AUR arc-kde-git/claude-desktop (slow the first time)
+./claude-cage.sh build   # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (slow the first time)
 ./claude-cage.sh up      # start the desktop container
 ./claude-cage.sh claude  # launch Claude Desktop on the host display
+./claude-cage.sh claude-code  # or run Claude Code in this terminal
 ```
 
 > [!IMPORTANT]
@@ -108,7 +112,7 @@ Details, the proxy setup and limitations:
 
 | Option | Description |
 |---|---|
-| `--up` | Start the container first if it is not running, then run the command (GUI commands, `shell`, `run`) |
+| `--up` | Start the container first if it is not running, then run the command (GUI commands, `claude-code`, `shell`, `run`) |
 
 | Command | Description |
 |---|---|
@@ -119,6 +123,7 @@ Details, the proxy setup and limitations:
 | `ps` | Show container status |
 | `logs` | Follow the logs |
 | `claude [args...]` | Launch Claude Desktop on the host display |
+| `claude-code [args...]` | Run Claude Code in the current terminal; inside `~/Codespace` it starts in the same folder |
 | `firefox [args...]` | Launch Firefox |
 | `brave [args...]` | Launch Brave |
 | `dolphin [args...]` | Launch Dolphin |
@@ -131,6 +136,7 @@ Details, the proxy setup and limitations:
 
 GUI commands run detached and return immediately after launching the
 application. Use `./claude-cage.sh logs` if an application fails to start.
+`claude-code` runs in the foreground of the current terminal instead.
 
 Without `--up`, GUI commands, `shell` and `run` stop with an error when the
 container is not running. With `--up` the wrapper starts it the same way as
@@ -191,8 +197,24 @@ files.
 **Check installed package versions:**
 
 ```bash
-./claude-cage.sh run pacman -Q arc-kde-git claude-desktop
+./claude-cage.sh run pacman -Q arc-kde-git claude-desktop nodejs npm
+./claude-cage.sh run claude --version
 ```
+
+**Work on a project with Claude Code:**
+
+```bash
+mkdir -p ~/Codespace/project
+cd ~/Codespace/project
+/path/to/claude-cage/claude-cage.sh --up claude-code
+# Claude Code starts in /home/<user>/Codespace/project inside the container
+```
+
+`~/Codespace` is the only host folder the container sees, so Claude Code can
+work on a project only when it lies under `~/Codespace`. Started from any other
+folder, Claude Code opens in the container home. Its sign-in and settings are
+kept in `~/.claude` of the container home (`~/.config/codespace/home/.claude`
+on the host).
 
 **Hand a file to Claude Desktop:**
 
@@ -207,6 +229,28 @@ cp ~/Documents/report.pdf ~/Codespace/
 ```bash
 ./claude-cage.sh build --pull --no-cache
 ./claude-cage.sh restart
+```
+
+**Update Claude Code or pin its version:**
+
+Claude Code is installed in the root-owned global npm directory, so it cannot
+update itself (`DISABLE_AUTOUPDATER=1` is set in the image). A changed
+`CLAUDE_CAGE_CODE_VERSION` rebuilds only the Claude Code layer and the layers
+after it; a version number, `latest` or `stable` is accepted. The default
+`latest` is resolved when the layer is built, so for a newer release either
+set a version or build with `--no-cache`:
+
+```bash
+CLAUDE_CAGE_CODE_VERSION=2.1.334 ./claude-cage.sh build
+./claude-cage.sh restart
+```
+
+`CLAUDE_CAGE_NPM_REGISTRIES` lists the npm registries that the build tries in
+order, by default `https://registry.npmjs.org https://registry.npmmirror.com`.
+To use only the mirror:
+
+```bash
+CLAUDE_CAGE_NPM_REGISTRIES=https://registry.npmmirror.com ./claude-cage.sh build
 ```
 
 **Update Brave to a newer release:**
@@ -251,6 +295,11 @@ flowchart LR
   `docker build` with `makepkg` under a throw-away `aurbuild` user. The
   `claude-desktop` PKGBUILD repackages Anthropic's official Debian build, so
   the image always follows the AUR version and no local `.deb` is needed.
+- `nodejs` and `npm` from the Manjaro repositories, and Claude Code installed
+  with `npm install -g @anthropic-ai/claude-code` into `/usr/lib/node_modules`
+  (command `/usr/bin/claude`). The npm package brings Anthropic's native
+  binary as a per-platform optional dependency; on npm 12, which skips
+  postinstall steps, the build runs the package's `install.cjs` itself.
 - Claude Desktop under `/usr/lib/claude-desktop`, with the package launcher at
   `/usr/bin/claude-desktop`. A wrapper at `/usr/local/bin/claude-desktop`
   (earlier in `PATH`) starts the Electron binary with:
@@ -692,11 +741,14 @@ Check it:
   multi-gigabyte image. The Dockerfile pins a small set of Manjaro mirrors,
   because the mirror list in the base image can be stale relative to the other
   mirrors (pacman then requests package versions that no mirror still has).
+  The Claude Code layer runs `pacman -Syu` for the same reason: a cached
+  layer's package database can be older than the mirrors.
 - **Build needs direct internet.** Building `claude-desktop` downloads
   Anthropic's official `.deb` from `downloads.claude.ai` and verifies it
   against the PKGBUILD checksum; the Brave release ZIP comes from `github.com`
-  and is checked against `BRAVE_SHA256`. The container proxy does not exist
-  yet at that point.
+  and is checked against `BRAVE_SHA256`; Claude Code comes from the npm
+  registries in `CLAUDE_CAGE_NPM_REGISTRIES`. The container proxy does not
+  exist yet at that point.
 - **Persistent home.** `~/.config/codespace/home` persists across
   `down`/`up`. It lives outside the project directory, so it never ends up in
   git.
@@ -727,7 +779,7 @@ Check it:
 claude-cage/
 ├── claude-cage.sh           # host-side wrapper (lifecycle, GUI and shell commands)
 ├── compose.yml              # claude-cage desktop container
-├── compose.dockerfile       # Manjaro KDE + AUR arc-kde-git/claude-desktop
+├── compose.dockerfile       # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (npm)
 ├── .dockerignore            # build context: Dockerfile + container/mihomo/ only
 ├── docs/
 │   ├── container-home.md    # contents of the container home, how to reset it

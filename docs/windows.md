@@ -58,7 +58,7 @@ mirror of the same file and in a later run.
 | Ubuntu packages (apt, inside WSL) | archive.ubuntu.com and 7 mirrors | apt signatures |
 | Docker Engine (apt, inside WSL) | download.docker.com and 4 mirrors; Ubuntu's `docker.io` as the last resort | key accepted only with Docker's fingerprint `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88` |
 | Docker Hub (image build) | `mirror.gcr.io` and 2 more pull-through mirrors, ranked by response time; Docker Hub itself as fallback | image digests |
-| Image build (`compose.dockerfile`) | Manjaro mirrors, AUR, GitHub (Brave), Docker Hub | only checked and reported: they are fixed in the Dockerfile |
+| Image build (`compose.dockerfile`) | Manjaro mirrors, AUR, GitHub (Brave), npm registries (Claude Code), Docker Hub | only checked and reported: they are fixed in the Dockerfile |
 
 The full lists are in `windows/mirrors.ps1`. Check the sources without
 installing anything:
@@ -116,6 +116,7 @@ CLAUDE_CAGE_PROXY_HOST=192.168.1.10
 .\windows\claude-cage.ps1 start             # start the container
 .\windows\claude-cage.ps1 stop              # stop and remove the container
 .\windows\claude-cage.ps1 shell             # bash inside the container
+.\windows\claude-cage.ps1 cage --up claude-code   # Claude Code in this console
 .\windows\claude-cage.ps1 launch claude     # claude, firefox, brave, dolphin, konsole, kate
 .\windows\claude-cage.ps1 cage logs         # any claude-cage.sh command
 .\windows\claude-cage.ps1 uninstall         # remove shortcuts and the firewall rule
