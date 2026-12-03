@@ -294,6 +294,8 @@ MENU_MERGED_DIR="$MENU_CONFIG_DIR/menus/applications-merged"
 MENU_ICONS_DIR="$MENU_DATA_DIR/$MENU_PREFIX/icons"
 MENU_DIRECTORY_FILE="$MENU_PREFIX-codespace.directory"
 MENU_FILE="$MENU_MERGED_DIR/$MENU_PREFIX-codespace.menu"
+MENU_LEGACY_PREFIX="claude-cage"
+MENU_KMENUEDIT_DIR="$MENU_CONFIG_DIR/menus"
 
 # command|name|comment|binary in the image|fallback icon|field code|terminal
 MENU_ENTRIES=(
@@ -310,7 +312,7 @@ refresh_menu_cache() {
     local tool
     for tool in kbuildsycoca6 kbuildsycoca5; do
         if command -v "$tool" >/dev/null 2>&1; then
-            "$tool" >/dev/null 2>&1 || true
+            "$tool" --noincremental >/dev/null 2>&1 || true
             return 0
         fi
     done
@@ -366,11 +368,56 @@ menu_icon() {
     printf '%s\n' "$icon"
 }
 
+# Undo what the KDE menu editor stored after the Codespace section or its
+# entries were deleted there; otherwise a fresh install stays invisible.
+# kmenuedit keeps <Deleted/> in a <Menu> block named Codespace and <Filename>
+# lines in <Exclude>, and leaves NoDisplay=true or Hidden=true copies of the
+# desktop entries.  Files of the old claude-cage name are removed as well.
+# The edited .menu file is backed up first.
+clean_menu_overrides() {
+    local file temp stamp prefix command entry
+    stamp="$(date +%s)"
+    for file in "$MENU_KMENUEDIT_DIR"/*applications-kmenuedit.menu; do
+        [ -f "$file" ] || continue
+        if ! command -v perl >/dev/null 2>&1; then
+            echo "warning: perl not found; $file was not cleaned" >&2
+            break
+        fi
+        temp="$(mktemp)"
+        MENU_PREFIXES="$MENU_PREFIX $MENU_LEGACY_PREFIX" perl -0777 -pe '
+            my $prefixes = join("|", map { quotemeta } split(" ", $ENV{MENU_PREFIXES}));
+            s#[ \t]*<Menu>(?:(?!</?Menu>).)*?<Name>\s*Codespace\s*</Name>(?:(?!</?Menu>).)*?</Menu>[ \t]*\n?##gis;
+            s#[ \t]*<Filename>\s*(?:$prefixes)-[^<]*</Filename>[ \t]*\n?##gi;
+            s#[ \t]*<(Include|Exclude)>\s*</\1>[ \t]*\n?##g;
+        ' "$file" > "$temp" || { rm -f "$temp"; continue; }
+        if ! cmp -s "$file" "$temp"; then
+            cp -p "$file" "$file.bak.$stamp"
+            cat "$temp" > "$file"
+            echo "Removed Codespace overrides from $file (backup: $file.bak.$stamp)"
+        fi
+        rm -f "$temp"
+    done
+    for prefix in "$MENU_PREFIX" "$MENU_LEGACY_PREFIX"; do
+        grep -l -i -E '^(NoDisplay|Hidden)=true' \
+            "$MENU_APPLICATIONS_DIR/$prefix"-*.desktop \
+            "$MENU_DIRECTORIES_DIR/$prefix"-*.directory 2>/dev/null | xargs -r rm -f -- || true
+    done
+    for entry in "${MENU_ENTRIES[@]}"; do
+        command="${entry%%|*}"
+        rm -f "$MENU_APPLICATIONS_DIR/$MENU_LEGACY_PREFIX-$command.desktop"
+    done
+    rm -f "$MENU_DIRECTORIES_DIR/$MENU_LEGACY_PREFIX-codespace.directory" \
+        "$MENU_MERGED_DIR/$MENU_LEGACY_PREFIX-codespace.menu"
+    rm -rf "$MENU_DATA_DIR/$MENU_LEGACY_PREFIX/icons"
+    rmdir "$MENU_DATA_DIR/$MENU_LEGACY_PREFIX" 2>/dev/null || true
+}
+
 install_menu() {
     local exec_path source_id="" apps_dir entry command name comment binary
     local fallback field terminal icon exec_line directory_icon=""
     exec_path="$(menu_exec_path)"
     mkdir -p "$MENU_APPLICATIONS_DIR" "$MENU_DIRECTORIES_DIR" "$MENU_MERGED_DIR"
+    clean_menu_overrides
     rm -rf "$MENU_ICONS_DIR"
     mkdir -p "$MENU_ICONS_DIR"
     apps_dir="$(mktemp -d)"
