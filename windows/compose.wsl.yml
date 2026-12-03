@@ -1,6 +1,6 @@
-# Compose override for running claude-cage inside the dedicated WSL 2
-# distribution on Windows.  windows/claude-cage-wsl.sh applies it on top of
-# compose.yml through CLAUDE_CAGE_EXTRA_COMPOSE and sets every CAGE_*
+# Compose override for running codespace-flower inside the dedicated WSL 2
+# distribution on Windows.  windows/codespace-flower-wsl.sh applies it on top of
+# compose.yml through CODESPACE_FLOWER_EXTRA_COMPOSE and sets every FLOWER_*
 # variable below.
 #
 # Differences from a Linux desktop host:
@@ -13,20 +13,20 @@
 #
 # `!reset` and `!override` need Docker Compose 2.24.4 or newer.
 services:
-  claude-cage:
+  codespace-flower:
     devices: !reset []
     extra_hosts: !override
-      - "host.docker.internal:${CAGE_WINDOWS_HOST:?CAGE_WINDOWS_HOST is not set}"
+      - "host.docker.internal:${FLOWER_WINDOWS_HOST:?FLOWER_WINDOWS_HOST is not set}"
     volumes: !override
       - "${HOME}/.config/codespace/home:/home/${USER:-user}"
       - "${HOME}/Codespace:/home/${USER:-user}/Codespace:rw"
       - "${XAUTHORITY_FILE:-/dev/null}:/run/host/xauthority:ro"
-      - "${CAGE_X11_DIR:?CAGE_X11_DIR is not set}:/tmp/.X11-unix:rw"
-      - "${CAGE_RUNTIME_DIR:?CAGE_RUNTIME_DIR is not set}:/run/user/${HOST_UID:-1000}:rw"
-      # CAGE_RUNTIME_DIR is a private directory in the WSL user's home, so
+      - "${FLOWER_X11_DIR:?FLOWER_X11_DIR is not set}:/tmp/.X11-unix:rw"
+      - "${FLOWER_RUNTIME_DIR:?FLOWER_RUNTIME_DIR is not set}:/run/user/${HOST_UID:-1000}:rw"
+      # FLOWER_RUNTIME_DIR is a private directory in the WSL user's home, so
       # the mount points below are created there and not in /mnt/wslg.
-      # claude-cage.sh passes WAYLAND_DISPLAY and
+      # codespace-flower.sh passes WAYLAND_DISPLAY and
       # PULSE_SERVER=unix:$XDG_RUNTIME_DIR/pulse/native to every
       # `docker exec`, so the WSLg sockets are mounted exactly there.
-      - "${CAGE_WAYLAND_SOCKET:-/dev/null}:/run/user/${HOST_UID:-1000}/wayland-0"
-      - "${CAGE_PULSE_SOCKET:-/dev/null}:/run/user/${HOST_UID:-1000}/pulse/native"
+      - "${FLOWER_WAYLAND_SOCKET:-/dev/null}:/run/user/${HOST_UID:-1000}/wayland-0"
+      - "${FLOWER_PULSE_SOCKET:-/dev/null}:/run/user/${HOST_UID:-1000}/pulse/native"

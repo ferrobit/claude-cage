@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# Provision the dedicated "claude-cage" WSL distribution.
+# Provision the dedicated "codespace-flower" WSL distribution.
 #
-# Run as root by windows/claude-cage.ps1 on every install or update:
+# Run as root by windows/codespace-flower.ps1 on every install or update:
 #
 #   wsl-setup.sh <user> <source dir> <Windows Codespace dir> [<mirror file>]
 #
 #   <user>                  Linux account to create (UID 1000, default user)
 #   <source dir>            the project folder on the Windows drive (/mnt/c/...)
 #   <Windows Codespace dir> folder in the Windows profile used as ~/Codespace
-#   <mirror file>           sources ranked by claude-cage.ps1, fastest first:
+#   <mirror file>           sources ranked by codespace-flower.ps1, fastest first:
 #                           APT_MIRRORS, DOCKER_REPOS, REGISTRY_MIRRORS
 #
 # The script is idempotent: a second run only updates what changed.
@@ -25,7 +25,7 @@ if [ $# -lt 3 ] || [ $# -gt 4 ]; then
     exit 1
 fi
 
-CAGE_USER="$1"
+FLOWER_USER="$1"
 SOURCE_DIR="$2"
 CODESPACE_DIR="$3"
 MIRROR_FILE="${4:-}"
@@ -37,14 +37,14 @@ DOCKER_KEY=/etc/apt/keyrings/docker.asc
 # Docker's release signing key, as published on docs.docker.com.
 DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 COMPOSE_MINIMUM=2.24.4
-CAGE_UID=1000
-TARGET_DIR=/opt/claude-cage
-DOCKERD_HELPER=/usr/local/sbin/claude-cage-dockerd
+FLOWER_UID=1000
+TARGET_DIR=/opt/codespace-flower
+DOCKERD_HELPER=/usr/local/sbin/codespace-flower-dockerd
 export DEBIAN_FRONTEND=noninteractive
 
-case "$CAGE_USER" in
+case "$FLOWER_USER" in
     ''|*[!a-z0-9_-]*|[!a-z_]*)
-        echo "error: invalid user name '$CAGE_USER'" >&2
+        echo "error: invalid user name '$FLOWER_USER'" >&2
         exit 1
         ;;
 esac
@@ -74,33 +74,33 @@ disable_first_run() {
 # (for example "ubuntu") is renamed.
 ensure_user() {
     local existing
-    existing="$(getent passwd "$CAGE_UID" | cut -d: -f1 || true)"
-    if [ -n "$existing" ] && [ "$existing" != "$CAGE_USER" ]; then
-        log "renaming user $existing to $CAGE_USER"
-        usermod -l "$CAGE_USER" -d "/home/$CAGE_USER" -m "$existing"
+    existing="$(getent passwd "$FLOWER_UID" | cut -d: -f1 || true)"
+    if [ -n "$existing" ] && [ "$existing" != "$FLOWER_USER" ]; then
+        log "renaming user $existing to $FLOWER_USER"
+        usermod -l "$FLOWER_USER" -d "/home/$FLOWER_USER" -m "$existing"
         if getent group "$existing" >/dev/null; then
-            groupmod -n "$CAGE_USER" "$existing"
+            groupmod -n "$FLOWER_USER" "$existing"
         fi
     elif [ -z "$existing" ]; then
-        log "creating user $CAGE_USER"
-        if ! getent group "$CAGE_UID" >/dev/null; then
-            groupadd -g "$CAGE_UID" "$CAGE_USER"
+        log "creating user $FLOWER_USER"
+        if ! getent group "$FLOWER_UID" >/dev/null; then
+            groupadd -g "$FLOWER_UID" "$FLOWER_USER"
         fi
-        useradd -m -u "$CAGE_UID" -g "$CAGE_UID" -s /bin/bash "$CAGE_USER"
+        useradd -m -u "$FLOWER_UID" -g "$FLOWER_UID" -s /bin/bash "$FLOWER_USER"
     fi
-    passwd -d "$CAGE_USER" >/dev/null 2>&1 || true
+    passwd -d "$FLOWER_USER" >/dev/null 2>&1 || true
 }
 
 # systemd starts dockerd at boot on WSL 0.67.6 and newer; older WSL ignores
 # the key and the helper below starts dockerd instead.
 write_wsl_conf() {
     cat > /etc/wsl.conf <<EOF
-# Written by claude-cage windows/wsl-setup.sh.
+# Written by codespace-flower windows/wsl-setup.sh.
 [boot]
 systemd=true
 
 [user]
-default=$CAGE_USER
+default=$FLOWER_USER
 EOF
 }
 
@@ -113,13 +113,13 @@ block_service_start() {
 }
 
 # Point apt at one Ubuntu archive mirror.  The original configuration is
-# kept once as *.claude-cage-orig and is the base for every rewrite.
+# kept once as *.codespace-flower-orig and is the base for every rewrite.
 use_apt_mirror() {
     local mirror="${1%/}" file
     for file in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
         [ -f "$file" ] || continue
-        [ -f "$file.claude-cage-orig" ] || cp -p "$file" "$file.claude-cage-orig"
-        cp -p "$file.claude-cage-orig" "$file"
+        [ -f "$file.codespace-flower-orig" ] || cp -p "$file" "$file.codespace-flower-orig"
+        cp -p "$file.codespace-flower-orig" "$file"
         if [ -n "$mirror" ]; then
             sed -i -E "s#https?://(archive|security)\.ubuntu\.com/ubuntu/?#$mirror/#g" "$file"
         fi
@@ -255,8 +255,8 @@ select_iptables() {
 install_dockerd_helper() {
     cat > "$DOCKERD_HELPER" <<'EOF'
 #!/bin/sh
-# Start the Docker daemon in the claude-cage WSL distribution and wait until
-# it answers.  Written by claude-cage windows/wsl-setup.sh.
+# Start the Docker daemon in the codespace-flower WSL distribution and wait until
+# it answers.  Written by codespace-flower windows/wsl-setup.sh.
 set -eu
 if docker info >/dev/null 2>&1; then
     exit 0
@@ -277,14 +277,14 @@ while [ "$attempt" -lt 60 ]; do
     attempt=$((attempt + 1))
     sleep 0.5
 done
-echo "claude-cage-dockerd: dockerd did not start; see /var/log/dockerd.log" >&2
+echo "codespace-flower-dockerd: dockerd did not start; see /var/log/dockerd.log" >&2
 exit 1
 EOF
     chmod 0755 "$DOCKERD_HELPER"
-    printf '%s ALL=(root) NOPASSWD: %s\n' "$CAGE_USER" "$DOCKERD_HELPER" \
-        > /etc/sudoers.d/claude-cage
-    chmod 0440 /etc/sudoers.d/claude-cage
-    usermod -aG docker "$CAGE_USER"
+    printf '%s ALL=(root) NOPASSWD: %s\n' "$FLOWER_USER" "$DOCKERD_HELPER" \
+        > /etc/sudoers.d/codespace-flower
+    chmod 0440 /etc/sudoers.d/codespace-flower
+    usermod -aG docker "$FLOWER_USER"
     if [ "$(ps -p 1 -o comm= 2>/dev/null)" = systemd ]; then
         systemctl enable docker.service containerd.service >/dev/null 2>&1 || true
     fi
@@ -317,7 +317,7 @@ sync_sources() {
 # ~/Codespace inside WSL points to a folder in the Windows profile, so files
 # handed to and from Claude Desktop are visible in Explorer.
 link_codespace() {
-    local home="/home/$CAGE_USER"
+    local home="/home/$FLOWER_USER"
     mkdir -p "$CODESPACE_DIR" 2>/dev/null || true
     if [ ! -d "$CODESPACE_DIR" ]; then
         echo "warning: $CODESPACE_DIR is not reachable; ~/Codespace stays local" >&2
@@ -332,9 +332,9 @@ link_codespace() {
     if [ ! -e "$home/Codespace" ]; then
         ln -s "$CODESPACE_DIR" "$home/Codespace"
     fi
-    chown -h "$CAGE_USER:$CAGE_USER" "$home/Codespace" 2>/dev/null || true
-    mkdir -p "$home/.config/codespace/home/Codespace" "$home/.config/claude-cage"
-    chown -R "$CAGE_USER:$CAGE_USER" "$home/.config"
+    chown -h "$FLOWER_USER:$FLOWER_USER" "$home/Codespace" 2>/dev/null || true
+    mkdir -p "$home/.config/codespace/home/Codespace" "$home/.config/codespace-flower"
+    chown -R "$FLOWER_USER:$FLOWER_USER" "$home/.config"
 }
 
 disable_first_run
@@ -346,4 +346,4 @@ install_dockerd_helper
 configure_registry_mirrors
 sync_sources
 link_codespace
-log "WSL distribution is ready for $CAGE_USER"
+log "WSL distribution is ready for $FLOWER_USER"

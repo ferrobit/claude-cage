@@ -8,15 +8,20 @@ services:
   # entrypoint).  The container keeps its own normal Docker network,
   # publishes no ports and imports no other container's network.
   # -------------------------------------------------------------------------
-  claude-cage:
-    image: claude-cage
-    container_name: claude-cage
+  codespace-flower:
+    # The image is tagged with the project version (the VERSION file, exported
+    # by codespace-flower.sh) and also as codespace-flower:latest.  The
+    # container name has no version, so the scripts always find it.
+    image: codespace-flower:${CODESPACE_FLOWER_VERSION:-dev}
+    container_name: codespace-flower
     # Fixed host name: `hostname` and `hostname -f` inside the container
     # print workspace.corp.local instead of the random container ID.
     hostname: workspace.corp.local
     build:
       context: .
       dockerfile: compose.dockerfile
+      tags:
+        - codespace-flower:latest
       args:
         USERNAME: ${USER:-user}
         USER_UID: ${HOST_UID:-1000}
@@ -27,8 +32,11 @@ services:
         INPUT_GID: ${INPUT_GID:-993}
         # Claude Code version and npm registries (tried in order); see
         # compose.dockerfile.
-        CLAUDE_CAGE_CODE_VERSION: ${CLAUDE_CAGE_CODE_VERSION:-latest}
-        CLAUDE_CAGE_NPM_REGISTRIES: ${CLAUDE_CAGE_NPM_REGISTRIES:-https://registry.npmjs.org https://registry.npmmirror.com}
+        CODESPACE_FLOWER_CODE_VERSION: ${CODESPACE_FLOWER_CODE_VERSION:-latest}
+        CODESPACE_FLOWER_NPM_REGISTRIES: ${CODESPACE_FLOWER_NPM_REGISTRIES:-https://registry.npmjs.org https://registry.npmmirror.com}
+        # Version stamp: OCI labels and /etc/codespace-flower-release.
+        CODESPACE_FLOWER_VERSION: ${CODESPACE_FLOWER_VERSION:-dev}
+        CODESPACE_FLOWER_REVISION: ${CODESPACE_FLOWER_REVISION:-unknown}
     restart: unless-stopped
     init: true
     # Needed to install the egress firewall that blocks direct internet access.

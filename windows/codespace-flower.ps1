@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Installer and launcher for claude-cage on Windows 10 (1903+) and 11.
+    Installer and launcher for codespace-flower on Windows 10 (1903+) and 11.
 
 .DESCRIPTION
-    claude-cage runs inside a dedicated WSL 2 distribution named "claude-cage"
+    codespace-flower runs inside a dedicated WSL 2 distribution named "codespace-flower"
     (Ubuntu 24.04 with Docker Engine).  GUI applications are shown through
     WSLg; on Windows builds without WSLg an X server (VcXsrv) on Windows is
     used instead.
@@ -20,8 +20,8 @@
     shell     Open a bash shell in the container.
     launch    Start an application: claude, firefox, brave, dolphin,
               konsole, kate (used by the Start menu shortcuts).
-    cage      Pass the remaining arguments to claude-cage.sh unchanged,
-              for example: cage logs
+    flower    Pass the remaining arguments to codespace-flower.sh unchanged,
+              for example: flower logs
     uninstall Remove the shortcuts and firewall rules; with -RemoveDistro
               also delete the WSL distribution and everything inside it.
 
@@ -31,21 +31,21 @@
     distributions are registered per user.
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File windows\claude-cage.ps1
+    powershell -ExecutionPolicy Bypass -File windows\codespace-flower.ps1
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File windows\claude-cage.ps1 launch claude
+    powershell -ExecutionPolicy Bypass -File windows\codespace-flower.ps1 launch claude
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('install', 'mirrors', 'start', 'stop', 'shell', 'launch', 'cage', 'uninstall',
+    [ValidateSet('install', 'mirrors', 'start', 'stop', 'shell', 'launch', 'flower', 'uninstall',
         'elevated')]
     [string]$Command = 'install',
     [Parameter(Position = 1, ValueFromRemainingArguments = $true)]
     [string[]]$Arguments = @(),
     [switch]$Yes,
     [switch]$RemoveDistro,
-    [string]$Distro = 'claude-cage',
+    [string]$Distro = 'codespace-flower',
     [string]$ElevatedStep = '',
     [string]$ElevatedArgument = ''
 )
@@ -62,22 +62,22 @@ $MinimumRevision1903 = 1049     # WSL 2 was backported to 18362/18363.1049
 $StoreWslBuild = 19044          # Windows 10 21H2: Store WSL and WSLg work
 $VcXsrvWingetId = 'marha.VcXsrv'
 $VcXsrvDownloadPage = 'https://github.com/marchaesen/vcxsrv/releases'
-$FirewallRuleName = 'claude-cage (WSL to Windows)'
-$RunOnceName = 'claude-cage-install'
+$FirewallRuleName = 'codespace-flower (WSL to Windows)'
+$RunOnceName = 'codespace-flower-install'
 $DefaultProxyPort = 7800
 $XServerPort = 6000
 
 $ScriptPath = $PSCommandPath
 $SourceDir = Split-Path -Parent (Split-Path -Parent $ScriptPath)
-$DataDir = Join-Path $env:LOCALAPPDATA 'claude-cage'
+$DataDir = Join-Path $env:LOCALAPPDATA 'codespace-flower'
 $DistroDir = Join-Path $DataDir 'wsl'
 $CacheDir = Join-Path $DataDir 'cache'
 $IconsDir = Join-Path $DataDir 'icons'
 $LogFile = Join-Path $DataDir 'install.log'
 $LauncherFile = Join-Path $DataDir 'launch.vbs'
-$MenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'claude-cage'
+$MenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'codespace-flower'
 $CodespaceDir = Join-Path $env:USERPROFILE 'Codespace'
-$WslCageScript = '/opt/claude-cage/windows/claude-cage-wsl.sh'
+$WslFlowerScript = '/opt/codespace-flower/windows/codespace-flower-wsl.sh'
 $MirrorFile = Join-Path $CacheDir 'mirrors.env'
 $UbuntuImageFile = 'ubuntu-wsl-rootfs.tar.gz'
 
@@ -85,17 +85,17 @@ $UbuntuImageFile = 'ubuntu-wsl-rootfs.tar.gz'
 
 # command | shortcut name | description | console window
 $MenuEntries = @(
-    @('claude', 'Claude Desktop', 'Claude Desktop in the claude-cage container', $false),
-    @('firefox', 'Firefox', 'Firefox in the claude-cage container', $false),
-    @('brave', 'Brave', 'Brave in the claude-cage container', $false),
-    @('dolphin', 'Dolphin', 'Dolphin file manager in the claude-cage container', $false),
-    @('konsole', 'Konsole', 'Konsole terminal in the claude-cage container', $false),
-    @('kate', 'Kate', 'Kate text editor in the claude-cage container', $false),
-    @('shell', 'Shell', 'Bash shell in the claude-cage container', $true),
-    @('stop', 'Stop claude-cage', 'Stop the claude-cage container', $true)
+    @('claude', 'Claude Desktop', 'Claude Desktop in the codespace-flower container', $false),
+    @('firefox', 'Firefox', 'Firefox in the codespace-flower container', $false),
+    @('brave', 'Brave', 'Brave in the codespace-flower container', $false),
+    @('dolphin', 'Dolphin', 'Dolphin file manager in the codespace-flower container', $false),
+    @('konsole', 'Konsole', 'Konsole terminal in the codespace-flower container', $false),
+    @('kate', 'Kate', 'Kate text editor in the codespace-flower container', $false),
+    @('shell', 'Shell', 'Bash shell in the codespace-flower container', $true),
+    @('stop', 'Stop codespace-flower', 'Stop the codespace-flower container', $true)
 )
 
-# Container binaries started by `launch`; see claude-cage.sh.
+# Container binaries started by `launch`; see codespace-flower.sh.
 $LaunchTargets = @{
     'claude'  = 'claude-desktop'
     'firefox' = 'firefox'
@@ -297,8 +297,8 @@ function Invoke-Wsl([string[]]$WslArguments, [string]$User = '') {
     return (Invoke-Native -FilePath (Get-WslExe) -ArgumentList ($prefix + @('--exec') + $WslArguments))
 }
 
-function Invoke-Cage([string[]]$CageArguments) {
-    return (Invoke-Wsl -WslArguments (@('/bin/bash', $WslCageScript) + $CageArguments))
+function Invoke-Flower([string[]]$FlowerArguments) {
+    return (Invoke-Wsl -WslArguments (@('/bin/bash', $WslFlowerScript) + $FlowerArguments))
 }
 
 function Test-StoreWsl {
@@ -468,7 +468,7 @@ function Assert-System {
         $arch = $env:PROCESSOR_ARCHITEW6432
     }
     if ($arch -ne 'AMD64') {
-        Stop-WithError "the claude-cage image is built for x86-64; this machine is $arch"
+        Stop-WithError "the codespace-flower image is built for x86-64; this machine is $arch"
     }
     if ($windows.Build -lt $MinimumBuild) {
         Stop-WithError 'WSL 2 needs Windows 10 version 1903 (build 18362) or newer'
@@ -708,7 +708,7 @@ function Install-XServer {
 # the application runs, which also keeps the WSL distribution alive.
 function Write-Launcher([string]$DisplayMode, [string]$XServer) {
     $lines = @(
-        "' Written by claude-cage windows\claude-cage.ps1.",
+        "' Written by codespace-flower windows\codespace-flower.ps1.",
         'Option Explicit',
         'Dim shell, command, index',
         'Set shell = CreateObject("WScript.Shell")'
@@ -725,7 +725,7 @@ function Write-Launcher([string]$DisplayMode, [string]$XServer) {
         )
     }
     $lines += @(
-        "command = ""wsl.exe -d $Distro --exec /bin/bash $WslCageScript --up run""",
+        "command = ""wsl.exe -d $Distro --exec /bin/bash $WslFlowerScript --up run""",
         'For index = 0 To WScript.Arguments.Count - 1',
         '    command = command & " " & WScript.Arguments(index)',
         'Next',
@@ -783,13 +783,13 @@ function Export-Icons {
         Remove-Item -Recurse -Force $raw
     }
     New-Item -ItemType Directory -Force -Path $IconsDir, $raw | Out-Null
-    $code = Invoke-Cage -CageArguments @('export-icons', (ConvertTo-WslPath $raw))
+    $code = Invoke-Flower -FlowerArguments @('export-icons', (ConvertTo-WslPath $raw))
     if ($code -ne 0) {
         Write-Warn 'icons could not be copied from the image; shortcuts use default icons'
     }
     $logo = Join-Path $SourceDir 'docs\logo.png'
     if (Test-Path $logo) {
-        Copy-Item -Force $logo (Join-Path $raw 'claude-cage.png')
+        Copy-Item -Force $logo (Join-Path $raw 'codespace-flower.png')
     }
     foreach ($png in Get-ChildItem -Path $raw -Filter '*.png' -ErrorAction SilentlyContinue) {
         try {
@@ -801,7 +801,7 @@ function Export-Icons {
 }
 
 function Get-IconFor([string]$Name) {
-    foreach ($candidate in @($Name, 'claude-cage')) {
+    foreach ($candidate in @($Name, 'codespace-flower')) {
         $path = Join-Path $IconsDir "$candidate.ico"
         if (Test-Path $path) {
             return "$path,0"
@@ -845,7 +845,7 @@ function Invoke-Install {
     Install-Distro
     $userName = ConvertTo-LinuxUserName $env:USERNAME
     Initialize-Distro -UserName $userName
-    $mode = (& (Get-WslExe) -d $Distro --exec /bin/bash $WslCageScript display-mode |
+    $mode = (& (Get-WslExe) -d $Distro --exec /bin/bash $WslFlowerScript display-mode |
         Select-Object -Last 1)
     if ($LASTEXITCODE -ne 0 -or -not $mode) {
         Stop-WithError 'the Docker daemon in WSL did not start; see /var/log/dockerd.log in WSL'
@@ -864,19 +864,19 @@ function Invoke-Install {
     }
     Write-Launcher -DisplayMode $mode -XServer $xserver
     Test-BuildSources -Dockerfile (Join-Path $SourceDir 'compose.dockerfile')
-    Write-Step 'building the claude-cage image (the first build takes a long time)'
-    if ((Invoke-Cage -CageArguments @('build')) -ne 0) {
+    Write-Step 'building the codespace-flower image (the first build takes a long time)'
+    if ((Invoke-Flower -FlowerArguments @('build')) -ne 0) {
         Stop-WithError 'the image build failed; see the output above'
     }
     Write-Step 'starting the container'
-    if ((Invoke-Cage -CageArguments @('up')) -ne 0) {
-        Stop-WithError 'the container did not start; run: claude-cage.ps1 cage logs'
+    if ((Invoke-Flower -FlowerArguments @('up')) -ne 0) {
+        Stop-WithError 'the container did not start; run: codespace-flower.ps1 flower logs'
     }
     Export-Icons
     Install-Shortcuts
     Write-Host ''
-    Write-Host 'claude-cage is installed.' -ForegroundColor Green
-    Write-Host "  Start menu:   claude-cage > Claude Desktop"
+    Write-Host 'codespace-flower is installed.' -ForegroundColor Green
+    Write-Host "  Start menu:   codespace-flower > Claude Desktop"
     Write-Host "  Shared files: $CodespaceDir"
     Write-Host "  Proxy:        a SOCKS5 proxy must listen on TCP $(Get-ProxyPort) on the WSL"
     Write-Host '                network adapter (not only on 127.0.0.1)'
@@ -896,12 +896,12 @@ function Invoke-Uninstall {
     if (Test-Path $LauncherFile) {
         Remove-Item -Force $LauncherFile
     }
-    Write-Step 'claude-cage was removed from the Start menu'
+    Write-Step 'codespace-flower was removed from the Start menu'
 }
 
 function Assert-Installed {
     if (-not (Test-Distro)) {
-        Stop-WithError "WSL distribution '$Distro' is missing; run: claude-cage.ps1 install"
+        Stop-WithError "WSL distribution '$Distro' is missing; run: codespace-flower.ps1 install"
     }
 }
 
@@ -953,15 +953,15 @@ switch ($Command) {
     }
     'start' {
         Assert-Installed
-        exit (Invoke-Cage -CageArguments @('up'))
+        exit (Invoke-Flower -FlowerArguments @('up'))
     }
     'stop' {
         Assert-Installed
-        exit (Invoke-Cage -CageArguments @('down'))
+        exit (Invoke-Flower -FlowerArguments @('down'))
     }
     'shell' {
         Assert-Installed
-        exit (Invoke-Cage -CageArguments @('--up', 'shell'))
+        exit (Invoke-Flower -FlowerArguments @('--up', 'shell'))
     }
     'launch' {
         Assert-Installed
@@ -970,11 +970,11 @@ switch ($Command) {
         }
         $target = $LaunchTargets[$Arguments[0]]
         $rest = @($Arguments | Select-Object -Skip 1)
-        exit (Invoke-Cage -CageArguments (@('--up', 'run', $target) + $rest))
+        exit (Invoke-Flower -FlowerArguments (@('--up', 'run', $target) + $rest))
     }
-    'cage' {
+    'flower' {
         Assert-Installed
-        exit (Invoke-Cage -CageArguments $Arguments)
+        exit (Invoke-Flower -FlowerArguments $Arguments)
     }
     'uninstall' {
         Invoke-Uninstall

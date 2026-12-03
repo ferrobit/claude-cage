@@ -1,4 +1,4 @@
-# Manjaro KDE desktop image for claude-cage.
+# Manjaro KDE desktop image for codespace-flower.
 #
 # Build context contains:
 #   container/mihomo/   embedded proxy config and entrypoint
@@ -324,9 +324,9 @@ RUN set -eux; \
         '  "TorDisabled": true,' \
         '  "CommandLineFlagSecurityWarningsEnabled": false' \
         '}' \
-        > /etc/brave/policies/managed/claude-cage.json; \
+        > /etc/brave/policies/managed/codespace-flower.json; \
     chmod 0755 /etc/brave /etc/brave/policies /etc/brave/policies/managed; \
-    chmod 0644 /etc/brave/policies/managed/claude-cage.json
+    chmod 0644 /etc/brave/policies/managed/codespace-flower.json
 
 # ---------------------------------------------------------------------------
 # Claude Code
@@ -340,24 +340,24 @@ RUN set -eux; \
 # per-platform optional dependency, and its postinstall step links it into
 # place.  npm 12 skips postinstall steps by default, so the step is run by
 # hand when `claude` does not start after the install.  The registries in
-# CLAUDE_CAGE_NPM_REGISTRIES are tried in order; the first one that installs
-# the package wins.  Changing CLAUDE_CAGE_CODE_VERSION (a version number,
+# CODESPACE_FLOWER_NPM_REGISTRIES are tried in order; the first one that installs
+# the package wins.  Changing CODESPACE_FLOWER_CODE_VERSION (a version number,
 # "latest" or "stable") rebuilds this layer with that version.
 #
 # The global npm directory belongs to root, so Claude Code cannot update
 # itself; DISABLE_AUTOUPDATER keeps it from trying.  Update Claude Code by
 # rebuilding the image.
 # ---------------------------------------------------------------------------
-ARG CLAUDE_CAGE_CODE_VERSION=latest
-ARG CLAUDE_CAGE_NPM_REGISTRIES="https://registry.npmjs.org https://registry.npmmirror.com"
+ARG CODESPACE_FLOWER_CODE_VERSION=latest
+ARG CODESPACE_FLOWER_NPM_REGISTRIES="https://registry.npmjs.org https://registry.npmmirror.com"
 ENV DISABLE_AUTOUPDATER=1
 RUN set -eux; \
     pacman -Syu --noconfirm --needed nodejs npm; \
     node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; \
     ok=0; \
-    for registry in ${CLAUDE_CAGE_NPM_REGISTRIES}; do \
+    for registry in ${CODESPACE_FLOWER_NPM_REGISTRIES}; do \
         if npm install -g --registry="${registry}" \
-            "@anthropic-ai/claude-code@${CLAUDE_CAGE_CODE_VERSION}"; then \
+            "@anthropic-ai/claude-code@${CODESPACE_FLOWER_CODE_VERSION}"; then \
             ok=1; break; \
         fi; \
         echo "npm install from ${registry} failed, trying the next registry"; \
@@ -409,11 +409,11 @@ RUN set -eux; \
 # ---------------------------------------------------------------------------
 COPY --from=mihomo /mihomo /usr/local/bin/mihomo
 COPY container/mihomo/config.yaml /etc/mihomo/config.yaml
-COPY container/mihomo/entrypoint.sh /usr/local/bin/claude-cage-entrypoint
+COPY container/mihomo/entrypoint.sh /usr/local/bin/codespace-flower-entrypoint
 
 RUN set -eux; \
     pacman -S --noconfirm --needed socat; \
-    chmod 0755 /usr/local/bin/mihomo /usr/local/bin/claude-cage-entrypoint; \
+    chmod 0755 /usr/local/bin/mihomo /usr/local/bin/codespace-flower-entrypoint; \
     chmod 0755 /etc/mihomo; \
     chmod 0644 /etc/mihomo/config.yaml; \
     mkdir -p /var/lib/mihomo; \
@@ -434,8 +434,8 @@ RUN set -eux; \
 # container and for each `docker exec`; the files below keep them wherever
 # the environment is reset, all built from the one list in `vars`:
 #   /etc/environment                      pam_env: su, su - and other PAM logins
-#   /etc/profile.d/99-claude-cage-proxy.sh  login shells, including sudo -i
-#   /etc/sudoers.d/10-claude-cage-proxy     env_keep: sudo would drop them
+#   /etc/profile.d/99-codespace-flower-proxy.sh  login shells, including sudo -i
+#   /etc/sudoers.d/10-codespace-flower-proxy     env_keep: sudo would drop them
 # HTTP(S)_PROXY is an HTTP proxy URL and ALL_PROXY a SOCKS5 one (remote DNS);
 # both name the same mihomo mixed port.
 RUN set -eux; \
@@ -444,8 +444,8 @@ RUN set -eux; \
     direct="localhost,127.0.0.1,::1"; \
     vars="ALL_PROXY=$socks all_proxy=$socks HTTP_PROXY=$http HTTPS_PROXY=$http"; \
     vars="$vars http_proxy=$http https_proxy=$http NO_PROXY=$direct no_proxy=$direct"; \
-    profile=/etc/profile.d/99-claude-cage-proxy.sh; \
-    sudoers=/etc/sudoers.d/10-claude-cage-proxy; \
+    profile=/etc/profile.d/99-codespace-flower-proxy.sh; \
+    sudoers=/etc/sudoers.d/10-codespace-flower-proxy; \
     : > "$profile"; \
     names=""; \
     for var in $vars; do \
@@ -460,7 +460,33 @@ RUN set -eux; \
 
 WORKDIR /home/${USERNAME}
 
+# ---------------------------------------------------------------------------
+# Version stamp
+#
+# codespace-flower.sh passes the project version (the VERSION file) and the
+# git commit.  They become OCI labels on the image, which every container
+# created from it inherits, and /etc/codespace-flower-release inside it.  This
+# stays the last step, so a new version or commit rebuilds only these layers.
+# ---------------------------------------------------------------------------
+ARG CODESPACE_FLOWER_VERSION=dev
+ARG CODESPACE_FLOWER_REVISION=unknown
+LABEL org.opencontainers.image.title="codespace-flower" \
+      org.opencontainers.image.description="Manjaro KDE desktop with Claude Desktop and Claude Code" \
+      org.opencontainers.image.version="${CODESPACE_FLOWER_VERSION}" \
+      org.opencontainers.image.revision="${CODESPACE_FLOWER_REVISION}" \
+      org.opencontainers.image.source="https://github.com/ferrobit/claude-cage" \
+      org.opencontainers.image.licenses="MIT"
+RUN set -eux; \
+    { \
+        printf 'NAME=codespace-flower\n'; \
+        printf 'VERSION=%s\n' "${CODESPACE_FLOWER_VERSION}"; \
+        printf 'REVISION=%s\n' "${CODESPACE_FLOWER_REVISION}"; \
+        printf 'CLAUDE_CODE=%s\n' "$(claude --version 2>/dev/null | head -n 1)"; \
+    } > /etc/codespace-flower-release; \
+    chmod 0644 /etc/codespace-flower-release; \
+    rm -rf /root/.claude /root/.claude.json
+
 # Start the embedded proxy helpers, then the long-lived desktop-session
 # command.  GUI programs are launched with docker exec by the host script.
-ENTRYPOINT ["/usr/local/bin/claude-cage-entrypoint"]
+ENTRYPOINT ["/usr/local/bin/codespace-flower-entrypoint"]
 CMD ["sleep", "infinity"]

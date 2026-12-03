@@ -1,5 +1,5 @@
-# Download sources of the claude-cage Windows installer and the probe that
-# picks the fastest of them.  Dot-sourced by claude-cage.ps1.
+# Download sources of the codespace-flower Windows installer and the probe that
+# picks the fastest of them.  Dot-sourced by codespace-flower.ps1.
 #
 # Every download has a list of equivalent sources.  Before anything is
 # downloaded, each source fetches a short piece of a real file (at most
@@ -9,10 +9,10 @@
 # answer.
 #
 # Overrides (environment variables, one URL or a space-separated list):
-#   CLAUDE_CAGE_UBUNTU_URL         full URL of a WSL root file system (.tar.gz/.wsl)
-#   CLAUDE_CAGE_APT_MIRROR         Ubuntu archive mirror, e.g. http://mirror.example/ubuntu
-#   CLAUDE_CAGE_DOCKER_REPO        Docker apt repository, e.g. https://mirror.example/docker-ce/linux/ubuntu
-#   CLAUDE_CAGE_REGISTRY_MIRRORS   Docker Hub registry mirrors, e.g. https://mirror.gcr.io
+#   CODESPACE_FLOWER_UBUNTU_URL         full URL of a WSL root file system (.tar.gz/.wsl)
+#   CODESPACE_FLOWER_APT_MIRROR         Ubuntu archive mirror, e.g. http://mirror.example/ubuntu
+#   CODESPACE_FLOWER_DOCKER_REPO        Docker apt repository, e.g. https://mirror.example/docker-ce/linux/ubuntu
+#   CODESPACE_FLOWER_REGISTRY_MIRRORS   Docker Hub registry mirrors, e.g. https://mirror.gcr.io
 
 $ProbeBytes = 1048576
 $ProbeSeconds = 6
@@ -219,7 +219,7 @@ function Get-UbuntuVersion([string]$Name) {
 function Resolve-UbuntuImage {
     $candidates = @()
     $hashes = @{}
-    $override = @(Split-Override $env:CLAUDE_CAGE_UBUNTU_URL)
+    $override = @(Split-Override $env:CODESPACE_FLOWER_UBUNTU_URL)
     $cloud = Get-FirstText ($UbuntuCloudSources | ForEach-Object { "$_/SHA256SUMS" })
     if ($cloud) {
         $entries = Get-SumsEntries $cloud.Text
@@ -269,19 +269,19 @@ function Resolve-UbuntuImage {
 # Rank the sources used inside WSL and by the build, and write the choice to
 # a file that wsl-setup.sh reads.
 function Write-MirrorChoice([string]$Target) {
-    $apt = @(Split-Override $env:CLAUDE_CAGE_APT_MIRROR)
+    $apt = @(Split-Override $env:CODESPACE_FLOWER_APT_MIRROR)
     if ($apt.Count -eq 0) {
         $apt = @(Select-Sources -Title 'Ubuntu package archive (apt)' `
             -Urls ($AptSources | ForEach-Object { "$_/$AptProbePath" }) |
             ForEach-Object { $_.Substring(0, $_.Length - $AptProbePath.Length - 1) })
     }
-    $docker = @(Split-Override $env:CLAUDE_CAGE_DOCKER_REPO)
+    $docker = @(Split-Override $env:CODESPACE_FLOWER_DOCKER_REPO)
     if ($docker.Count -eq 0) {
         $docker = @(Select-Sources -Title 'Docker Engine packages' `
             -Urls ($DockerSources | ForEach-Object { "$_/$DockerProbePath" }) |
             ForEach-Object { $_.Substring(0, $_.Length - $DockerProbePath.Length - 1) })
     }
-    $registry = @(Split-Override $env:CLAUDE_CAGE_REGISTRY_MIRRORS)
+    $registry = @(Split-Override $env:CODESPACE_FLOWER_REGISTRY_MIRRORS)
     if ($registry.Count -eq 0) {
         $registry = @(Select-Sources -Title 'Docker Hub mirrors' -Latency `
             -Urls ($RegistrySources | ForEach-Object { "$_/v2/" }) |
@@ -294,7 +294,7 @@ function Write-MirrorChoice([string]$Target) {
         Write-Warn 'no Docker repository answered; Ubuntu''s docker.io package is used instead'
     }
     $lines = @(
-        '# Written by claude-cage windows\claude-cage.ps1 (fastest first).',
+        '# Written by codespace-flower windows\codespace-flower.ps1 (fastest first).',
         "APT_MIRRORS='$($apt -join ' ')'",
         "DOCKER_REPOS='$($docker -join ' ')'",
         "REGISTRY_MIRRORS='$($registry -join ' ')'"

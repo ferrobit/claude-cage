@@ -4,7 +4,7 @@
 #
 # The 2ip.io privacy check probes the IP that reaches the website (the
 # host's SOCKS5 exit) for ICMP echo/timestamp replies and for ICMP-unreachable
-# answers to VPN-port probes.  Those probes never reach the claude-cage
+# answers to VPN-port probes.  Those probes never reach the codespace-flower
 # container, so they have to be dropped on the exit host itself.
 #
 # Usage: ./install-harden.sh [root@host]

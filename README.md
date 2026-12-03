@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="claude-cage logo" width="160" height="160">
+<img src="docs/logo.svg" alt="codespace-flower logo" width="160" height="160">
 
-# claude-cage
+# codespace-flower
 
 **Claude Desktop in a Manjaro KDE container whose only way to the internet is a single SOCKS5 proxy.**
 
@@ -12,7 +12,7 @@
 [![Manjaro](https://img.shields.io/badge/base-Manjaro-35BF5C?logo=manjaro&logoColor=white)](https://hub.docker.com/r/manjarolinux/base)
 [![KDE Plasma](https://img.shields.io/badge/desktop-KDE%20Plasma-1D99F3?logo=kde&logoColor=white)](https://kde.org/plasma-desktop/)
 [![mihomo](https://img.shields.io/badge/proxy-mihomo-2BB3A3)](https://github.com/MetaCubeX/mihomo)
-[![Shell: Bash](https://img.shields.io/badge/shell-Bash-4EAA25?logo=gnubash&logoColor=white)](claude-cage.sh)
+[![Shell: Bash](https://img.shields.io/badge/shell-Bash-4EAA25?logo=gnubash&logoColor=white)](codespace-flower.sh)
 
 [Quick start](#quick-start) •
 [Usage](#usage) •
@@ -28,7 +28,7 @@
 
 ## Overview
 
-`claude-cage` runs [Claude Desktop](https://claude.ai/download) inside a Docker
+`codespace-flower` runs [Claude Desktop](https://claude.ai/download) inside a Docker
 container with a full Manjaro KDE stack. Claude Desktop is installed from the
 AUR package [`claude-desktop`](https://aur.archlinux.org/packages/claude-desktop),
 and [Claude Code](https://code.claude.com/docs) (the terminal agent) with npm
@@ -78,26 +78,26 @@ websites cannot recover the host's real position.
 ## Quick start
 
 ```bash
-git clone https://github.com/ferrobit/claude-cage.git
-cd claude-cage
+git clone https://github.com/ferrobit/claude-cage.git codespace-flower
+cd codespace-flower
 
-./claude-cage.sh build   # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (slow the first time)
-./claude-cage.sh up      # start the desktop container
-./claude-cage.sh claude  # launch Claude Desktop on the host display
-./claude-cage.sh claude-code  # or run Claude Code in this terminal
+./codespace-flower.sh build   # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (slow the first time)
+./codespace-flower.sh up      # start the desktop container
+./codespace-flower.sh claude  # launch Claude Desktop on the host display
+./codespace-flower.sh claude-code  # or run Claude Code in this terminal
 ```
 
 > [!IMPORTANT]
-> Always run Compose through `claude-cage.sh`. The wrapper supplies the build
+> Always run Compose through `codespace-flower.sh`. The wrapper supplies the build
 > arguments, runtime groups and container user that `compose.yml` expects.
 
 ### Windows
 
 Double-click `windows\install.cmd` (or run
-`powershell -ExecutionPolicy Bypass -File windows\claude-cage.ps1`). It
+`powershell -ExecutionPolicy Bypass -File windows\codespace-flower.ps1`). It
 enables WSL 2, restarts Windows when needed and continues after sign-in,
-creates a dedicated `claude-cage` WSL distribution with Docker Engine, builds
-the image, starts the container and adds a **claude-cage** folder to the
+creates a dedicated `codespace-flower` WSL distribution with Docker Engine, builds
+the image, starts the container and adds a **codespace-flower** folder to the
 Start menu. Every download is preceded by an availability and speed check of
 all its mirrors, and the fastest one is used. Administrator rights are
 requested through User Account Control only for the steps that need them.
@@ -107,7 +107,7 @@ Details, the proxy setup and limitations:
 ## Usage
 
 ```text
-./claude-cage.sh [--up] <command> [arguments...]
+./codespace-flower.sh [--up] <command> [arguments...]
 ```
 
 | Option | Description |
@@ -116,12 +116,13 @@ Details, the proxy setup and limitations:
 
 | Command | Description |
 |---|---|
-| `build` | Build the `claude-cage` image |
+| `build` | Build the `codespace-flower` image |
 | `up` | Start the desktop container (rebuilds the image when needed) |
 | `down` | Stop and remove the container |
 | `restart` | Recreate the container |
 | `ps` | Show container status |
 | `logs` | Follow the logs |
+| `version` | Show the versions of the scripts, the image and the running container |
 | `claude [args...]` | Launch Claude Desktop on the host display |
 | `claude-code [args...]` | Run Claude Code in the current terminal; inside `~/Codespace` it starts in the same folder |
 | `firefox [args...]` | Launch Firefox |
@@ -135,7 +136,7 @@ Details, the proxy setup and limitations:
 | `run <command...>` | Run a command inside the container (`exec` is an alias) |
 
 GUI commands run detached and return immediately after launching the
-application. Use `./claude-cage.sh logs` if an application fails to start.
+application. Use `./codespace-flower.sh logs` if an application fails to start.
 `claude-code` runs in the foreground of the current terminal instead.
 
 Without `--up`, GUI commands, `shell` and `run` stop with an error when the
@@ -145,8 +146,33 @@ container is not running. With `--up` the wrapper starts it the same way as
 so a desktop shortcut can launch Claude Desktop in one step:
 
 ```bash
-./claude-cage.sh --up claude
+./codespace-flower.sh --up claude
 ```
+
+### Versions
+
+The project version lives in the `VERSION` file (for example `1.0.0`).
+`codespace-flower.sh` reads it, together with the git commit of the checkout,
+and passes both to the build:
+
+- the image is tagged `codespace-flower:<version>` and `codespace-flower:latest`,
+  so older versions stay available in `docker image ls`;
+- the image gets the OCI labels `org.opencontainers.image.version` and
+  `org.opencontainers.image.revision`, which the container inherits;
+- `/etc/codespace-flower-release` inside the container holds the version, the
+  commit and the Claude Code version.
+
+The container name stays `codespace-flower` without a version, so the scripts
+always find it. `version` shows everything at once and warns when the container
+still runs an older image:
+
+```bash
+./codespace-flower.sh version
+docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' codespace-flower
+./codespace-flower.sh run cat /etc/codespace-flower-release
+```
+
+To release a new version, change `VERSION` and run `./codespace-flower.sh restart`.
 
 ### Host menu
 
@@ -155,19 +181,19 @@ so a desktop shortcut can launch Claude Desktop in one step:
 Dolphin, Konsole, Kate and a container shell:
 
 ```bash
-./claude-cage.sh build          # once, so the icons can be taken from the image
-./claude-cage.sh install-menu
+./codespace-flower.sh build   # once, so the icons can be taken from the image
+./codespace-flower.sh install-menu
 ```
 
-Every entry runs `claude-cage.sh --up <application>`, so the container starts
+Every entry runs `codespace-flower.sh --up <application>`, so the container starts
 on demand. Only files in your home directory are written:
 
 | File | Purpose |
 |---|---|
-| `~/.local/share/applications/claude-cage-*.desktop` | one entry per application, category `X-Codespace` |
-| `~/.local/share/desktop-directories/claude-cage-codespace.directory` | name and icon of the section |
-| `~/.config/menus/applications-merged/claude-cage-codespace.menu` | XDG menu fragment that creates the section |
-| `~/.local/share/claude-cage/icons/` | icons copied from the image (Claude Desktop, Brave, …) |
+| `~/.local/share/applications/codespace-flower-*.desktop` | one entry per application, category `X-Codespace` |
+| `~/.local/share/desktop-directories/codespace-flower-codespace.directory` | name and icon of the section |
+| `~/.config/menus/applications-merged/codespace-flower-codespace.menu` | XDG menu fragment that creates the section |
+| `~/.local/share/codespace-flower/icons/` | icons copied from the image (Claude Desktop, Brave, …) |
 
 The icons are copied from a container that is created from the image but
 never started; applications without an icon in the image use the host's icon
@@ -177,7 +203,7 @@ host's default browser stays as it is. On KDE the menu cache is rebuilt with
 `kbuildsycoca6`; other desktops pick the files up on their own or after the
 next login.
 
-The entries contain the absolute path of `claude-cage.sh`: after moving the
+The entries contain the absolute path of `codespace-flower.sh`: after moving the
 project, run `install-menu` again. `uninstall-menu` removes exactly these
 files.
 
@@ -186,19 +212,19 @@ files.
 **Check that traffic leaves through the proxy:**
 
 ```bash
-./claude-cage.sh run ss -ltnp
+./codespace-flower.sh run ss -ltnp
 # 127.0.0.1:<HOST_PROXY_PORT>  socat
 # 127.0.0.1:7890               mihomo
 
-./claude-cage.sh run curl -sS https://ifconfig.me
+./codespace-flower.sh run curl -sS https://ifconfig.me
 # the public address of your proxy, not the host's own address
 ```
 
 **Check installed package versions:**
 
 ```bash
-./claude-cage.sh run pacman -Q arc-kde-git claude-desktop nodejs npm
-./claude-cage.sh run claude --version
+./codespace-flower.sh run pacman -Q arc-kde-git claude-desktop nodejs npm
+./codespace-flower.sh run claude --version
 ```
 
 **Work on a project with Claude Code:**
@@ -206,7 +232,7 @@ files.
 ```bash
 mkdir -p ~/Codespace/project
 cd ~/Codespace/project
-/path/to/claude-cage/claude-cage.sh --up claude-code
+/path/to/codespace-flower/codespace-flower.sh --up claude-code
 # Claude Code starts in /home/<user>/Codespace/project inside the container
 ```
 
@@ -220,37 +246,37 @@ on the host).
 
 ```bash
 cp ~/Documents/report.pdf ~/Codespace/
-./claude-cage.sh claude
+./codespace-flower.sh claude
 # In Claude Desktop: attach a file → "Codespace (host)" in the sidebar → report.pdf
 ```
 
 **Update Claude Desktop to the latest AUR version:**
 
 ```bash
-./claude-cage.sh build --pull --no-cache
-./claude-cage.sh restart
+./codespace-flower.sh build --pull --no-cache
+./codespace-flower.sh restart
 ```
 
 **Update Claude Code or pin its version:**
 
 Claude Code is installed in the root-owned global npm directory, so it cannot
 update itself (`DISABLE_AUTOUPDATER=1` is set in the image). A changed
-`CLAUDE_CAGE_CODE_VERSION` rebuilds only the Claude Code layer and the layers
+`CODESPACE_FLOWER_CODE_VERSION` rebuilds only the Claude Code layer and the layers
 after it; a version number, `latest` or `stable` is accepted. The default
 `latest` is resolved when the layer is built, so for a newer release either
 set a version or build with `--no-cache`:
 
 ```bash
-CLAUDE_CAGE_CODE_VERSION=2.1.334 ./claude-cage.sh build
-./claude-cage.sh restart
+CODESPACE_FLOWER_CODE_VERSION=2.1.334 ./codespace-flower.sh build
+./codespace-flower.sh restart
 ```
 
-`CLAUDE_CAGE_NPM_REGISTRIES` lists the npm registries that the build tries in
+`CODESPACE_FLOWER_NPM_REGISTRIES` lists the npm registries that the build tries in
 order, by default `https://registry.npmjs.org https://registry.npmmirror.com`.
 To use only the mirror:
 
 ```bash
-CLAUDE_CAGE_NPM_REGISTRIES=https://registry.npmmirror.com ./claude-cage.sh build
+CODESPACE_FLOWER_NPM_REGISTRIES=https://registry.npmmirror.com ./codespace-flower.sh build
 ```
 
 **Update Brave to a newer release:**
@@ -261,22 +287,22 @@ Take the version and the SHA-256 from
 `BRAVE_VERSION` and `BRAVE_SHA256` in `compose.dockerfile`, then:
 
 ```bash
-./claude-cage.sh build
-./claude-cage.sh restart
+./codespace-flower.sh build
+./codespace-flower.sh restart
 ```
 
 **Open a shell for troubleshooting:**
 
 ```bash
-./claude-cage.sh shell
-./claude-cage.sh logs
+./codespace-flower.sh shell
+./codespace-flower.sh logs
 ```
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    subgraph cage["claude-cage container"]
+    subgraph flower["codespace-flower container"]
         apps["Claude Desktop<br/>Firefox / Brave<br/>CLI tools"] -->|"HTTP / SOCKS5<br/>127.0.0.1:7890"| mihomo["mihomo"]
         mihomo -->|"SOCKS5<br/>127.0.0.1:HOST_PROXY_PORT"| socat["socat"]
         other["Direct connections"] -.->|"dropped by iptables"| drop(("✕"))
@@ -326,7 +352,7 @@ flowchart LR
 
 ### Network model
 
-mihomo is embedded in `claude-cage`: it is not a separate service, and the
+mihomo is embedded in `codespace-flower`: it is not a separate service, and the
 container does not join another container's network. No ports are published,
 and no extra Docker networks are used.
 
@@ -352,8 +378,8 @@ and no extra Docker networks are used.
   hostname goes to the proxy (HTTP `CONNECT` or `socks5h`), so mihomo
   resolves it and applies its rules.
 - These variables are global: the same values are in `/etc/environment`
-  (pam_env), `/etc/profile.d/99-claude-cage-proxy.sh` (login shells) and
-  `env_keep` in `/etc/sudoers.d/10-claude-cage-proxy`, so the user and root
+  (pam_env), `/etc/profile.d/99-codespace-flower-proxy.sh` (login shells) and
+  `env_keep` in `/etc/sudoers.d/10-codespace-flower-proxy`, so the user and root
   see them alike, including after `sudo`, `sudo -i`, `su` and `su -`.
 - The entrypoint installs an `OUTPUT` firewall (the container has
   `cap_add: NET_ADMIN`). It accepts loopback traffic, established replies and
@@ -366,7 +392,7 @@ and no extra Docker networks are used.
   `/usr/lib/firefox/distribution/policies.json` that sends HTTP and HTTPS to
   the same listener and locks DNS over HTTPS off.
 - Brave gets a managed policy at
-  `/etc/brave/policies/managed/claude-cage.json`: `ProxySettings` sends all
+  `/etc/brave/policies/managed/codespace-flower.json`: `ProxySettings` sends all
   traffic to the same listener, `WebRtcIPHandling` keeps WebRTC from sending
   UDP past the proxy, `DnsOverHttpsMode` is `off`,
   `DefaultGeolocationSetting` denies location requests and `TorDisabled`
@@ -396,8 +422,8 @@ outside the container and is not affected.
 Check it:
 
 ```bash
-./claude-cage.sh run cat /proc/sys/net/ipv4/tcp_autocorking   # 0
-./claude-cage.sh run pgrep -a socat                           # ...,nodelay ...,nodelay
+./codespace-flower.sh run cat /proc/sys/net/ipv4/tcp_autocorking   # 0
+./codespace-flower.sh run pgrep -a socat                           # ...,nodelay ...,nodelay
 ```
 
 ## Timezone, language and geolocation
@@ -418,7 +444,7 @@ exit address.
 | Value | Format | Example | How to find it |
 |---|---|---|---|
 | Timezone | IANA name | `Europe/Berlin` | `timedatectl list-timezones` on the host |
-| System locale | `<lang>_<REGION>.UTF-8` | `de_DE.UTF-8` | `./claude-cage.sh run grep -i de_DE /etc/locale.gen` |
+| System locale | `<lang>_<REGION>.UTF-8` | `de_DE.UTF-8` | `./codespace-flower.sh run grep -i de_DE /etc/locale.gen` |
 | Language list | `<lang>_<REGION>:<lang>` | `de_DE:de` | built from the locale |
 | Browser language tag | `<lang>-<REGION>` | `de-DE` | built from the locale |
 | Coordinates (optional) | latitude, longitude | `52.52`, `13.405` | any map service |
@@ -510,7 +536,7 @@ By default geolocation is blocked everywhere:
   | `network.trr.mode` | `5` | DNS over HTTPS is off |
 
 - **Brave.** The managed policy in `compose.dockerfile`
-  (`/etc/brave/policies/managed/claude-cage.json` in the image) sets:
+  (`/etc/brave/policies/managed/codespace-flower.json` in the image) sets:
 
   | Policy | Value | Effect |
   |---|---|---|
@@ -556,8 +582,8 @@ single quotes):
 ```bash
 # let the entrypoint seed the new KDE locale
 rm -f ~/.config/codespace/home/.config/plasma-localerc
-./claude-cage.sh build
-./claude-cage.sh restart
+./codespace-flower.sh build
+./codespace-flower.sh restart
 ```
 
 `seed_kde_locale` never overwrites an existing `plasma-localerc`, so delete it
@@ -567,10 +593,10 @@ recreated.
 ### Step 6. Verify
 
 ```bash
-./claude-cage.sh run date                          # local time with the new UTC offset
-./claude-cage.sh run cat /etc/timezone             # Europe/Berlin
-./claude-cage.sh run readlink -f /etc/localtime    # /usr/share/zoneinfo/Europe/Berlin
-./claude-cage.sh run locale                        # de_DE.UTF-8 everywhere
+./codespace-flower.sh run date                          # local time with the new UTC offset
+./codespace-flower.sh run cat /etc/timezone             # Europe/Berlin
+./codespace-flower.sh run readlink -f /etc/localtime    # /usr/share/zoneinfo/Europe/Berlin
+./codespace-flower.sh run locale                        # de_DE.UTF-8 everywhere
 ```
 
 In Firefox:
@@ -618,7 +644,7 @@ The [2ip.io](https://2ip.io/) privacy test includes a check called
 server pings the address it sees (your proxy's public address) and treats an ICMP
 echo or timestamp reply as evidence of a tunnel. It also sends OpenVPN-style
 UDP probes to well-known ports and treats an ICMP "unreachable" answer as a
-sign of a blocking firewall. Nothing inside `claude-cage` can affect those
+sign of a blocking firewall. Nothing inside `codespace-flower` can affect those
 probes, so the exit VPS silently drops them:
 
 - [`container/harden/lan-harden.nft`](container/harden/lan-harden.nft) adds a separate
@@ -643,7 +669,7 @@ never commit it. Then check from the host:
 
 ```bash
 ping -c 2 -W 3 <VPS-IP>                             # 100% packet loss, no reply
-./claude-cage.sh run curl -sS https://ipinfo.io/ip  # still <VPS-IP> through the proxy
+./codespace-flower.sh run curl -sS https://ipinfo.io/ip  # still <VPS-IP> through the proxy
 ```
 
 ## GUI and home directory
@@ -668,7 +694,7 @@ at the same path (`/home/$USER/Codespace`) and bookmarked as
 `~/.config/gtk-3.0/bookmarks`). Files placed there on the host can be opened
 and saved from Claude Desktop; no other host folder is visible.
 
-Both folders are created by `./claude-cage.sh up` (and `restart`) if they do
+Both folders are created by `./codespace-flower.sh up` (and `restart`) if they do
 not exist yet, owned by your host user.
 
 > [!TIP]
@@ -682,9 +708,9 @@ not exist yet, owned by your host user.
 | Upstream SOCKS5 port (`HOST_PROXY_PORT`) | environment variable or `.env`; see [Changing the proxy port](#changing-the-proxy-port) |
 | Local mixed proxy port (`7890`) | `container/mihomo/config.yaml`, `compose.yml`, `compose.dockerfile` |
 | Timezone, language, geolocation | see [Timezone, language and geolocation](#timezone-language-and-geolocation) |
-| Container home (`~/.config/codespace/home`) | `compose.yml` → `volumes:`, `claude-cage.sh` → `ensure_home` |
+| Container home (`~/.config/codespace/home`) | `compose.yml` → `volumes:`, `codespace-flower.sh` → `ensure_home` |
 | Brave release (`BRAVE_VERSION`, `BRAVE_SHA256`) | `compose.dockerfile` |
-| Shared host folder (`~/Codespace`) | `compose.yml` → `volumes:`, `claude-cage.sh` → `ensure_home`, `container/mihomo/entrypoint.sh` (file-dialog bookmark) |
+| Shared host folder (`~/Codespace`) | `compose.yml` → `volumes:`, `codespace-flower.sh` → `ensure_home`, `container/mihomo/entrypoint.sh` (file-dialog bookmark) |
 | GPU device (`/dev/dri`) | `compose.yml` → `devices:` |
 | Container host name (`workspace.corp.local`) | `compose.yml` → `hostname:` |
 
@@ -717,7 +743,7 @@ egress firewall rule and the generated mihomo configuration.
 **For one run** — set the variable when starting the container:
 
 ```bash
-HOST_PROXY_PORT=1080 ./claude-cage.sh restart
+HOST_PROXY_PORT=1080 ./codespace-flower.sh restart
 ```
 
 **Permanently** — export it in your shell profile, or put it into `.env` next
@@ -725,7 +751,7 @@ to `compose.yml` (the file is ignored by git):
 
 ```bash
 echo 'HOST_PROXY_PORT=1080' > .env
-./claude-cage.sh restart
+./codespace-flower.sh restart
 ```
 
 No image rebuild is needed: the port is read when the container starts. A
@@ -734,9 +760,9 @@ value set in the shell takes precedence over `.env`.
 Check it:
 
 ```bash
-./claude-cage.sh run printenv HOST_PROXY_PORT        # 1080
-./claude-cage.sh run grep 'port:' /var/lib/mihomo/config.yaml
-./claude-cage.sh run curl -sS https://ifconfig.me    # the proxy's public address
+./codespace-flower.sh run printenv HOST_PROXY_PORT        # 1080
+./codespace-flower.sh run grep 'port:' /var/lib/mihomo/config.yaml
+./codespace-flower.sh run curl -sS https://ifconfig.me    # the proxy's public address
 ```
 
 > [!NOTE]
@@ -756,7 +782,7 @@ Check it:
   Anthropic's official `.deb` from `downloads.claude.ai` and verifies it
   against the PKGBUILD checksum; the Brave release ZIP comes from `github.com`
   and is checked against `BRAVE_SHA256`; Claude Code comes from the npm
-  registries in `CLAUDE_CAGE_NPM_REGISTRIES`. The container proxy does not
+  registries in `CODESPACE_FLOWER_NPM_REGISTRIES`. The container proxy does not
   exist yet at that point.
 - **Persistent home.** `~/.config/codespace/home` persists across
   `down`/`up`. It lives outside the project directory, so it never ends up in
@@ -779,36 +805,59 @@ Check it:
   `audio` and `input` groups, and the image is built with matching GIDs, so
   `docker exec -u` can still open `/dev/dri` and audio devices.
 - **No GPU.** On a host without `/dev/dri`, remove the `devices:` entry from
-  the `claude-cage` service in `compose.yml`; rendering falls back to
+  the `codespace-flower` service in `compose.yml`; rendering falls back to
   software.
+
+## Upgrading from claude-cage
+
+The project used to be called claude-cage. The new scripts look for a
+container, an image and menu files named `codespace-flower`, so remove the old
+ones once. The container home (`~/.config/codespace/home`) and `~/Codespace`
+keep their names, so nothing inside them is lost.
+
+```bash
+docker rm -f claude-cage
+docker image rm claude-cage
+rm -f ~/.local/share/applications/claude-cage-*.desktop \
+    ~/.local/share/desktop-directories/claude-cage-codespace.directory \
+    ~/.config/menus/applications-merged/claude-cage-codespace.menu
+rm -rf ~/.local/share/claude-cage
+./codespace-flower.sh up
+./codespace-flower.sh install-menu
+```
+
+Settings in the environment move from `CLAUDE_CAGE_*` to `CODESPACE_FLOWER_*`
+(for example `CLAUDE_CAGE_CODE_VERSION` becomes `CODESPACE_FLOWER_CODE_VERSION`).
+On Windows see [docs/windows.md](docs/windows.md#upgrading-from-claude-cage).
 
 ## Project layout
 
 ```text
-claude-cage/
-├── claude-cage.sh           # host-side wrapper (lifecycle, GUI and shell commands)
-├── compose.yml              # claude-cage desktop container
-├── compose.dockerfile       # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (npm)
-├── .dockerignore            # build context: Dockerfile + container/mihomo/ only
+codespace-flower/
+├── codespace-flower.sh          # host-side wrapper (lifecycle, GUI and shell commands)
+├── compose.yml                  # codespace-flower desktop container
+├── VERSION                      # project version: image tag and labels
+├── compose.dockerfile           # Manjaro KDE + AUR arc-kde-git/claude-desktop + Claude Code (npm)
+├── .dockerignore                # build context: Dockerfile + container/mihomo/ only
 ├── docs/
-│   ├── container-home.md    # contents of the container home, how to reset it
-│   ├── windows.md           # Windows installer: steps, proxy, troubleshooting
-│   ├── logo.svg             # project logo (vector)
-│   ├── logo.png             # project logo, 512 px raster
-│   ├── social-preview.svg   # GitHub social preview source (needs the Inter font)
-│   └── social-preview.png   # 1280 × 640 image for Settings → Social preview
+│   ├── container-home.md        # contents of the container home, how to reset it
+│   ├── windows.md               # Windows installer: steps, proxy, troubleshooting
+│   ├── logo.svg                 # project logo (vector)
+│   ├── logo.png                 # project logo, 512 px raster
+│   ├── social-preview.svg       # GitHub social preview source (needs the Inter font)
+│   └── social-preview.png       # 1280 × 640 image for Settings → Social preview
 ├── windows/
-│   ├── install.cmd          # double-click wrapper for claude-cage.ps1
-│   ├── claude-cage.ps1      # Windows installer and launcher (WSL 2, UAC, Start menu)
-│   ├── mirrors.ps1          # download sources, speed probe, mirror selection
-│   ├── wsl-setup.sh         # provisions the claude-cage WSL distribution
-│   ├── claude-cage-wsl.sh   # WSL-side wrapper around claude-cage.sh
-│   └── compose.wsl.yml      # Compose override: WSLg sockets, Windows proxy host
+│   ├── install.cmd              # double-click wrapper for codespace-flower.ps1
+│   ├── codespace-flower.ps1     # Windows installer and launcher (WSL 2, UAC, Start menu)
+│   ├── mirrors.ps1              # download sources, speed probe, mirror selection
+│   ├── wsl-setup.sh             # provisions the codespace-flower WSL distribution
+│   ├── codespace-flower-wsl.sh  # WSL-side wrapper around codespace-flower.sh
+│   └── compose.wsl.yml          # Compose override: WSLg sockets, Windows proxy host
 └── container/
     ├── mihomo/
-    │   ├── config.yaml      # embedded mihomo configuration template
-    │   └── entrypoint.sh    # proxy helpers, egress firewall, desktop seeding
-    └── harden/              # optional exit-VPS hardening (nftables + systemd)
+    │   ├── config.yaml          # embedded mihomo configuration template
+    │   └── entrypoint.sh        # proxy helpers, egress firewall, desktop seeding
+    └── harden/                  # optional exit-VPS hardening (nftables + systemd)
         ├── install-harden.sh
         ├── lan-harden.nft
         └── lan-harden.service

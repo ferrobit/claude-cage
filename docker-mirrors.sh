@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks which Docker Hub mirrors have the base images of the claude-cage container, measures
+# Checks which Docker Hub mirrors have the base images of the codespace-flower container, measures
 # their speed and optionally writes them to the daemon.json of Docker ("registry-mirrors").
 # The images are the FROM lines of compose.dockerfile: metacubex/mihomo:latest (only the static
 # mihomo binary is copied from it) and manjarolinux/base:latest (the desktop image itself).

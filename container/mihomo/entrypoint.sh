@@ -1,5 +1,5 @@
 #!/bin/sh
-# Entrypoint for claude-cage.
+# Entrypoint for codespace-flower.
 #
 # Starts the embedded mihomo instance and the loopback forwarder to the host's
 # SOCKS5 service, installs an egress firewall, then hands over to the container
@@ -12,16 +12,16 @@ set -eu
 HOST_PROXY_PORT="${HOST_PROXY_PORT:-}"
 case "$HOST_PROXY_PORT" in
     '')
-        echo "claude-cage: HOST_PROXY_PORT is not set (see compose.yml)" >&2
+        echo "codespace-flower: HOST_PROXY_PORT is not set (see compose.yml)" >&2
         exit 1
         ;;
     *[!0-9]*|0*)
-        echo "claude-cage: invalid HOST_PROXY_PORT '$HOST_PROXY_PORT'" >&2
+        echo "codespace-flower: invalid HOST_PROXY_PORT '$HOST_PROXY_PORT'" >&2
         exit 1
         ;;
 esac
 if [ "$HOST_PROXY_PORT" -lt 1 ] || [ "$HOST_PROXY_PORT" -gt 65535 ]; then
-    echo "claude-cage: HOST_PROXY_PORT out of range ($HOST_PROXY_PORT)" >&2
+    echo "codespace-flower: HOST_PROXY_PORT out of range ($HOST_PROXY_PORT)" >&2
     exit 1
 fi
 
@@ -67,7 +67,7 @@ mihomo_loop() {
 apply_egress_firewall() {
     host_gw="$(getent ahostsv4 host.docker.internal | awk 'NR == 1 { print $1 }')"
     if [ -z "$host_gw" ]; then
-        echo "claude-cage: cannot resolve host.docker.internal" >&2
+        echo "codespace-flower: cannot resolve host.docker.internal" >&2
         exit 1
     fi
 

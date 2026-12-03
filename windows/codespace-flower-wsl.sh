@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
 #
-# WSL-side entry point of claude-cage on Windows.
+# WSL-side entry point of codespace-flower on Windows.
 #
-# Runs as the default user of the dedicated "claude-cage" WSL distribution.
+# Runs as the default user of the dedicated "codespace-flower" WSL distribution.
 # It starts the Docker daemon when needed, prepares the display, audio and
 # proxy settings that compose.yml expects on a Linux desktop, and then hands
-# every argument over to claude-cage.sh, applying windows/compose.wsl.yml on
+# every argument over to codespace-flower.sh, applying windows/compose.wsl.yml on
 # top of compose.yml.
 #
-# Extra command (used by windows/claude-cage.ps1):
+# Extra command (used by windows/codespace-flower.ps1):
 #   export-icons <dir>   copy the application icons out of the image to <dir>
 #
-# Local settings are read from ~/.config/claude-cage/wsl.env, for example:
-#   CLAUDE_CAGE_PROXY_HOST=192.168.1.10   # where the SOCKS5 proxy listens
+# Local settings are read from ~/.config/codespace-flower/wsl.env, for example:
+#   CODESPACE_FLOWER_PROXY_HOST=192.168.1.10   # where the SOCKS5 proxy listens
 #   HOST_PROXY_PORT=1080                  # its port (default 7800)
 #
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-CAGE_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
-CAGE_SCRIPT="$CAGE_DIR/claude-cage.sh"
-SETTINGS_FILE="$HOME/.config/claude-cage/wsl.env"
-STATE_DIR="$HOME/.cache/claude-cage"
+FLOWER_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+FLOWER_SCRIPT="$FLOWER_DIR/codespace-flower.sh"
+SETTINGS_FILE="$HOME/.config/codespace-flower/wsl.env"
+STATE_DIR="$HOME/.cache/codespace-flower"
 X_SERVER_PORT=6000
 
 if [ -f "$SETTINGS_FILE" ]; then
@@ -38,7 +38,7 @@ ensure_docker() {
     if docker info >/dev/null 2>&1; then
         return 0
     fi
-    if ! sudo -n /usr/local/sbin/claude-cage-dockerd; then
+    if ! sudo -n /usr/local/sbin/codespace-flower-dockerd; then
         echo "error: cannot start the Docker daemon in WSL" >&2
         exit 1
     fi
@@ -49,15 +49,15 @@ ensure_docker() {
 # gateway is the LAN router, so the address must be set explicitly.
 windows_host() {
     local mode=""
-    if [ -n "${CLAUDE_CAGE_PROXY_HOST:-}" ]; then
-        printf '%s\n' "$CLAUDE_CAGE_PROXY_HOST"
+    if [ -n "${CODESPACE_FLOWER_PROXY_HOST:-}" ]; then
+        printf '%s\n' "$CODESPACE_FLOWER_PROXY_HOST"
         return 0
     fi
     if command -v wslinfo >/dev/null 2>&1; then
         mode="$(wslinfo --networking-mode 2>/dev/null || true)"
     fi
     if [ "$mode" = mirrored ]; then
-        echo "error: WSL uses mirrored networking; set CLAUDE_CAGE_PROXY_HOST" >&2
+        echo "error: WSL uses mirrored networking; set CODESPACE_FLOWER_PROXY_HOST" >&2
         echo "       in $SETTINGS_FILE to an address of the proxy that the" >&2
         echo "       container can reach" >&2
         exit 1
@@ -98,32 +98,32 @@ prepare_environment() {
     runtime_dir="$STATE_DIR/runtime"
     mkdir -p "$runtime_dir/pulse"
     chmod 700 "$runtime_dir"
-    export CAGE_WINDOWS_HOST="$host"
-    export CAGE_RUNTIME_DIR="$runtime_dir"
+    export FLOWER_WINDOWS_HOST="$host"
+    export FLOWER_RUNTIME_DIR="$runtime_dir"
     if [ -S /mnt/wslg/.X11-unix/X0 ]; then
-        export CAGE_DISPLAY_MODE=wslg
-        export CAGE_X11_DIR=/mnt/wslg/.X11-unix
+        export FLOWER_DISPLAY_MODE=wslg
+        export FLOWER_X11_DIR=/mnt/wslg/.X11-unix
         if [ -S /mnt/wslg/runtime-dir/wayland-0 ]; then
-            export CAGE_WAYLAND_SOCKET=/mnt/wslg/runtime-dir/wayland-0
+            export FLOWER_WAYLAND_SOCKET=/mnt/wslg/runtime-dir/wayland-0
             export WAYLAND_DISPLAY=wayland-0
         else
-            export CAGE_WAYLAND_SOCKET=/dev/null
+            export FLOWER_WAYLAND_SOCKET=/dev/null
             export WAYLAND_DISPLAY=
         fi
         if [ -S /mnt/wslg/PulseServer ]; then
-            export CAGE_PULSE_SOCKET=/mnt/wslg/PulseServer
+            export FLOWER_PULSE_SOCKET=/mnt/wslg/PulseServer
         else
-            export CAGE_PULSE_SOCKET=/dev/null
+            export FLOWER_PULSE_SOCKET=/dev/null
         fi
     else
-        export CAGE_DISPLAY_MODE=xserver
+        export FLOWER_DISPLAY_MODE=xserver
         start_x_relay "$host"
-        export CAGE_X11_DIR="$STATE_DIR/x11"
-        export CAGE_WAYLAND_SOCKET=/dev/null
-        export CAGE_PULSE_SOCKET=/dev/null
+        export FLOWER_X11_DIR="$STATE_DIR/x11"
+        export FLOWER_WAYLAND_SOCKET=/dev/null
+        export FLOWER_PULSE_SOCKET=/dev/null
         export WAYLAND_DISPLAY=
     fi
-    # The variables below are passed to `docker exec` by claude-cage.sh, so
+    # The variables below are passed to `docker exec` by codespace-flower.sh, so
     # they hold the paths as seen inside the container.
     export DISPLAY=:0
     export XDG_RUNTIME_DIR="/run/user/$(id -u)"
@@ -133,7 +133,7 @@ prepare_environment() {
         export XDG_SESSION_TYPE=x11
     fi
     export XAUTHORITY="$STATE_DIR/no-xauthority"
-    export CLAUDE_CAGE_EXTRA_COMPOSE="$SCRIPT_DIR/compose.wsl.yml"
+    export CODESPACE_FLOWER_EXTRA_COMPOSE="$SCRIPT_DIR/compose.wsl.yml"
 }
 
 # install-menu copies the icons out of the image; run it against a
@@ -143,8 +143,8 @@ export_icons() {
     scratch="$(mktemp -d)"
     mkdir -p "$target"
     XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" bash \
-        "$CAGE_SCRIPT" install-menu >/dev/null
-    find "$scratch/data/claude-cage/icons" -maxdepth 1 -name '*.png' \
+        "$FLOWER_SCRIPT" install-menu >/dev/null
+    find "$scratch/data/codespace-flower/icons" -maxdepth 1 -name '*.png' \
         -exec cp -f {} "$target/" \; 2>/dev/null || true
     rm -rf "$scratch"
 }
@@ -161,9 +161,9 @@ case "${1:-}" in
         export_icons "$2"
         ;;
     display-mode)
-        printf '%s\n' "$CAGE_DISPLAY_MODE"
+        printf '%s\n' "$FLOWER_DISPLAY_MODE"
         ;;
     *)
-        exec bash "$CAGE_SCRIPT" "$@"
+        exec bash "$FLOWER_SCRIPT" "$@"
         ;;
 esac

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Host-side helper for the claude-cage Docker desktop.
+# Host-side helper for the codespace-flower Docker desktop.
 #
 # It exports the host identity/session variables that compose.yml expects,
 # allows the host X server to accept windows from the same user, and wraps
@@ -10,9 +10,18 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$SCRIPT_DIR/compose.yml"
-PROJECT_NAME="claude-cage"
-CONTAINER_NAME="claude-cage"
-IMAGE_NAME="claude-cage"
+PROJECT_NAME="codespace-flower"
+CONTAINER_NAME="codespace-flower"
+
+# Project version: the VERSION file next to this script and the git commit of
+# this checkout.  compose.yml tags the image with the version and the image
+# stores both as OCI labels and in /etc/codespace-flower-release.
+CODESPACE_FLOWER_VERSION="$( { tr -d '[:space:]' <"$SCRIPT_DIR/VERSION"; } 2>/dev/null || true)"
+export CODESPACE_FLOWER_VERSION="${CODESPACE_FLOWER_VERSION:-dev}"
+CODESPACE_FLOWER_REVISION="$(git -C "$SCRIPT_DIR" rev-parse --short=12 HEAD 2>/dev/null || true)"
+export CODESPACE_FLOWER_REVISION="${CODESPACE_FLOWER_REVISION:-unknown}"
+IMAGE_NAME="codespace-flower:$CODESPACE_FLOWER_VERSION"
+VERSION_LABEL='{{index .Config.Labels "org.opencontainers.image.version"}}'
 
 HOST_USER="$(id -un)"
 HOST_UID="$(id -u)"
@@ -55,8 +64,8 @@ COMPOSE=(docker compose --project-name "$PROJECT_NAME" -f "$COMPOSE_FILE")
 
 # Additional Compose files, separated by colons, are applied on top of
 # compose.yml.  The Windows (WSL) launcher uses this for its override file.
-if [ -n "${CLAUDE_CAGE_EXTRA_COMPOSE:-}" ]; then
-    IFS=: read -r -a extra_compose_files <<<"$CLAUDE_CAGE_EXTRA_COMPOSE"
+if [ -n "${CODESPACE_FLOWER_EXTRA_COMPOSE:-}" ]; then
+    IFS=: read -r -a extra_compose_files <<<"$CODESPACE_FLOWER_EXTRA_COMPOSE"
     for extra_compose_file in "${extra_compose_files[@]}"; do
         if [ -n "$extra_compose_file" ]; then
             COMPOSE+=(-f "$extra_compose_file")
@@ -150,6 +159,41 @@ container_workdir() {
     esac
 }
 
+# Print the version of these scripts, of the image they build and of the
+# image the container runs, and warn when the container is out of date.
+show_version() {
+    local image_info created container_info state container_version claude_version
+    printf '%-12s %s (%s)\n' "scripts" "$CODESPACE_FLOWER_VERSION" "$CODESPACE_FLOWER_REVISION"
+    if image_info="$(docker image inspect -f "{{.Created}}" "$IMAGE_NAME" 2>/dev/null)"; then
+        created="${image_info%%.*}"
+        printf '%-12s %s, built %s UTC\n' "image" "$IMAGE_NAME" "${created/T/ }"
+    else
+        printf '%-12s %s is not built yet (run: %s build)\n' "image" "$IMAGE_NAME" "$0"
+    fi
+    if ! container_info="$(docker inspect -f "{{.State.Status}}|$VERSION_LABEL" \
+        "$CONTAINER_NAME" 2>/dev/null)"; then
+        printf '%-12s %s does not exist (run: %s up)\n' "container" "$CONTAINER_NAME" "$0"
+        return 0
+    fi
+    state="${container_info%%|*}"
+    container_version="${container_info#*|}"
+    case "$container_version" in
+        ""|"<no value>")
+            container_version="unknown (built before versioning)"
+            ;;
+    esac
+    printf '%-12s %s, image version %s\n' "container" "$state" "$container_version"
+    if [ "$state" = running ]; then
+        claude_version="$(docker exec -u "$HOST_UID:$HOST_GID" "$CONTAINER_NAME" \
+            claude --version 2>/dev/null | head -n 1 || true)"
+        printf '%-12s %s\n' "claude code" "${claude_version:-unknown}"
+    fi
+    if [ "$container_version" != "$CODESPACE_FLOWER_VERSION" ]; then
+        echo "warning: the container is not version $CODESPACE_FLOWER_VERSION;" \
+            "recreate it with: $0 restart" >&2
+    fi
+}
+
 usage() {
     cat <<EOF
 Usage: $(basename "$0") [--up] <command> [arguments...]
@@ -159,12 +203,13 @@ Options:
                         (GUI commands, claude-code, shell, run)
 
 Lifecycle:
-  build                 Build the claude-cage image
+  build                 Build the codespace-flower image
   up [--build]          Start the desktop container
   down                  Stop and remove the container
   restart               Recreate the container
   ps                    Show container status
   logs [service]        Follow logs (default: all services)
+  version               Show the versions of the scripts, image and container
 
 Desktop / GUI:
   claude [args...]      Launch Claude Desktop on the host display
@@ -239,7 +284,7 @@ run_interactive() {
 # Only files under the user's home are written: desktop entries, a .directory
 # file, an XDG merged menu and icons copied from the image.
 # ---------------------------------------------------------------------------
-MENU_PREFIX="claude-cage"
+MENU_PREFIX="codespace-flower"
 MENU_CATEGORY="X-Codespace"
 MENU_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
 MENU_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -252,13 +297,13 @@ MENU_FILE="$MENU_MERGED_DIR/$MENU_PREFIX-codespace.menu"
 
 # command|name|comment|binary in the image|fallback icon|field code|terminal
 MENU_ENTRIES=(
-    "claude|Claude Desktop|Claude Desktop in the claude-cage container|claude-desktop|claude-desktop||false"
-    "firefox|Firefox|Firefox in the claude-cage container|firefox|firefox|%U|false"
-    "brave|Brave|Brave in the claude-cage container|brave|brave-browser|%U|false"
-    "dolphin|Dolphin|Dolphin file manager in the claude-cage container|dolphin|org.kde.dolphin||false"
-    "konsole|Konsole|Konsole terminal in the claude-cage container|konsole|org.kde.konsole||false"
-    "kate|Kate|Kate text editor in the claude-cage container|kate|org.kde.kate||false"
-    "shell|Shell|Bash shell in the claude-cage container||utilities-terminal||true"
+    "claude|Claude Desktop|Claude Desktop in the codespace-flower container|claude-desktop|claude-desktop||false"
+    "firefox|Firefox|Firefox in the codespace-flower container|firefox|firefox|%U|false"
+    "brave|Brave|Brave in the codespace-flower container|brave|brave-browser|%U|false"
+    "dolphin|Dolphin|Dolphin file manager in the codespace-flower container|dolphin|org.kde.dolphin||false"
+    "konsole|Konsole|Konsole terminal in the codespace-flower container|konsole|org.kde.konsole||false"
+    "kate|Kate|Kate text editor in the codespace-flower container|kate|org.kde.kate||false"
+    "shell|Shell|Bash shell in the codespace-flower container||utilities-terminal||true"
 )
 
 refresh_menu_cache() {
@@ -274,7 +319,7 @@ refresh_menu_cache() {
 # The Exec key is written as a double-quoted argument; refuse the characters
 # that would need desktop-entry escaping instead of escaping them.
 menu_exec_path() {
-    local path="$SCRIPT_DIR/claude-cage.sh"
+    local path="$SCRIPT_DIR/codespace-flower.sh"
     case "$path" in
         *'"'*|*'`'*|*'$'*|*'\'*|*'%'*|*$'\n'*)
             echo "error: cannot write menu entries for path: $path" >&2
@@ -366,7 +411,7 @@ install_menu() {
         printf '%s\n' 'Type=Directory'
         printf '%s\n' 'Version=1.0'
         printf '%s\n' 'Name=Codespace'
-        printf '%s\n' 'Comment=Applications in the claude-cage container'
+        printf '%s\n' 'Comment=Applications in the codespace-flower container'
         printf 'Icon=%s\n' "${directory_icon:-applications-development}"
     } > "$MENU_DIRECTORIES_DIR/$MENU_DIRECTORY_FILE"
     {
@@ -472,6 +517,9 @@ case "$cmd" in
         ;;
     uninstall-menu)
         uninstall_menu
+        ;;
+    version|--version|-V)
+        show_version
         ;;
     help|-h|--help)
         usage
